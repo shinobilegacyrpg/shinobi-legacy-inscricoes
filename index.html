@@ -2326,7 +2326,7 @@
    <span class="petal" style="left:12%;animation-duration:5.2s"></span><span class="petal" style="left:34%;animation-duration:6.8s;animation-delay:1.2s"></span><span class="petal" style="left:58%;animation-duration:5.7s;animation-delay:.6s"></span><span class="petal" style="left:78%;animation-duration:7.4s;animation-delay:2s"></span><span class="petal" style="left:90%;animation-duration:6.1s;animation-delay:3s"></span>
   </div>
   <div class="login-body">
-   <h3>Área do Ninja</h3><p class="sub">Temporada 1 · Sakura</p>
+   <h3 class="login-title">Área do Ninja</h3>
    
    <label for="lnick">Nick</label><input id="lnick" placeholder="Seu nick no RPG" autocomplete="username">
    <label>Clã</label><div class="clan-btns"><button type="button" onclick="pickClan(this,'Hyuuga')">☯️ Hyuuga</button><button type="button" onclick="pickClan(this,'Uchiha')">㊗️ Uchiha</button><button type="button" onclick="pickClan(this,'Senju')">♓ Senju</button><button type="button" onclick="pickClan(this,'Uzumaki')">🌀 Uzumaki</button></div>
@@ -2340,7 +2340,7 @@
 <script>
 function openLogin(){document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden';document.getElementById('loginBox').classList.add('open');setTimeout(function(){document.getElementById('lnick').focus()},80)}
 function closeLogin(){document.getElementById('loginBox').classList.remove('open');document.documentElement.style.overflow='';document.body.style.overflow=''}
-var selectedClan='';function pickClan(b,c){selectedClan=c;document.querySelectorAll('.clan-btns button').forEach(function(x){x.classList.remove('sel')});b.classList.add('sel')}function doLogin(){crypto.subtle.digest('SHA-256',new TextEncoder().encode(document.getElementById('lcode').value)).then(function(b){var h=[...new Uint8Array(b)].map(function(x){return x.toString(16).padStart(2,'0')}).join('');if(document.getElementById('lnick').value.trim().toLowerCase()=='roger ryuga'&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){location.href='ninja.html'}else{document.getElementById('loginErr').style.display='block'}})}
+var selectedClan='';function pickClan(b,c){selectedClan=c;document.querySelectorAll('.clan-btns button').forEach(function(x){x.classList.remove('sel')});b.classList.add('sel')}function doLogin(){crypto.subtle.digest('SHA-256',new TextEncoder().encode(document.getElementById('lcode').value.trim())).then(function(b){var h=[...new Uint8Array(b)].map(function(x){return x.toString(16).padStart(2,'0')}).join('');if(document.getElementById('lnick').value.trim().toLowerCase().replace(/\s+/g,' ')=='roger hyuuga'&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){location.href='ninja.html'}else{document.getElementById('loginErr').style.display='block'}})}
 </script>
 <style>.clan-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.clan-btns button{padding:11px 6px;border-radius:999px;border:1px solid rgba(255,190,90,.45);background:rgba(255,255,255,.06);color:#fff;font-weight:800;cursor:pointer}.clan-btns button.sel{background:linear-gradient(180deg,#c21420,#7a0d14);border-color:#ffb45a;box-shadow:0 0 16px rgba(225,6,28,.5)}#loginBox{overscroll-behavior:contain;touch-action:none}.login-card{overscroll-behavior:contain}</style><script>
 var loginAudio=null;
@@ -2368,5 +2368,10 @@ document.addEventListener('click',function(e){if(e.target.closest('#loginBtn,#lo
 #loginClose{width:30px!important;height:30px!important;top:8px!important;right:8px!important;z-index:8!important}
 @media (max-width:420px){.login-wrap{width:min(60vw,252px)}.char-shizune{width:32vw;right:calc(100% - 34px)}.char-tonton{width:28vw;left:calc(100% - 28px)}}
 </style>
-</body>
+<style>
+#loginClose{width:34px!important;height:34px!important;top:10px!important;right:10px!important;border-radius:50%!important;border:1px solid rgba(255,190,90,.8)!important;background:radial-gradient(circle at 35% 30%,#3a0d12,#12060a 70%)!important;color:#ffd9a0!important;font-size:15px!important;font-weight:900!important;line-height:1!important;display:flex!important;align-items:center!important;justify-content:center!important;box-shadow:0 4px 14px rgba(0,0,0,.6),0 0 12px rgba(225,6,28,.45),inset 0 0 8px rgba(255,140,60,.25)!important;cursor:pointer;transition:transform .15s,box-shadow .15s}
+#loginClose:hover,#loginClose:active{transform:scale(1.08) rotate(90deg);box-shadow:0 4px 16px rgba(0,0,0,.65),0 0 18px rgba(255,90,40,.75)}
+.login-title{font-family:Georgia,'Times New Roman',serif!important;font-size:1.55rem!important;font-weight:900!important;letter-spacing:.06em!important;text-transform:uppercase;margin:2px 0 12px!important;background:linear-gradient(180deg,#fff3d6 0%,#ffcf7d 38%,#ff8a3d 62%,#c21420 100%);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 2px 6px rgba(0,0,0,.85)) drop-shadow(0 0 14px rgba(255,110,40,.45));position:relative}
+.login-title::after{content:"";display:block;height:2px;width:64%;margin:8px auto 0;background:linear-gradient(90deg,transparent,#ffb45a,#c21420,#ffb45a,transparent);border-radius:2px}
+</style></body>
 </html>
