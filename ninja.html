@@ -59,6 +59,21 @@ section{display:none;animation:fade .25s}section.on{display:block}
 .bank .bal{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
 .bank .bal>div{background:rgba(255,255,255,.05);border-radius:16px;padding:16px;font-size:15px}
 .bank .bal b{font-size:28px;display:block;margin-top:4px}
+
+[hidden]{display:none!important}
+.bankcard{background:rgba(20,20,30,.88);border:1px solid rgba(255,214,10,.22);border-radius:18px;padding:16px;margin:14px 0}
+.bankcard h3{margin:0 0 6px}
+.bankrow{display:flex;gap:10px;margin:10px 0}.bankrow input{flex:1;min-width:0;background:#101018;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:12px 16px;font-size:16px}
+.bankrow.quick button{flex:1;background:rgba(255,255,255,.07);color:#ffd60a;border:1px solid rgba(255,214,10,.35);border-radius:999px;padding:9px;font-weight:800;cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff}
+.progress{height:14px;background:rgba(255,255,255,.1);border-radius:999px;overflow:hidden;margin:10px 0}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8c42,#ffd60a);border-radius:999px;transition:width .6s}
+.extrato{display:grid;gap:9px}
+.extrato .mov{display:flex;align-items:center;gap:12px;background:rgba(20,20,30,.85);border:1px solid rgba(255,255,255,.1);border-radius:15px;padding:12px 14px}
+.extrato .ico{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;font-size:21px;background:rgba(255,214,10,.12);border-radius:50%}
+.extrato .mov b{margin-left:auto;white-space:nowrap}.extrato .pos{color:#7CFC9A}.extrato .neg{color:#ff8f8f}
+.extrato small{display:block;color:#b9b3a4}
+#grafico svg{width:100%;height:auto;display:block}
 /* lojas */
 .shop{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:380px){.shop{grid-template-columns:1fr}}
@@ -324,8 +339,23 @@ details.book[open] .bookbody{animation:fxRise .35s var(--ease) both}
 <div class="tile" style="margin-top:12px"><h3>👥 Membros</h3><div class="member"><span>Vagas no pré-registro</span><b>—/20</b></div><div class="member"><span>Líder do clã</span><b>em aberto</b></div><p class="small">Os membros aparecem aqui quando a Temporada 1 começar, em fevereiro de 2027.</p></div><div class="tile" style="margin-top:12px"><h3>📜 História</h3><p>Mestres do fuinjutsu, a arte de selar, aliados históricos da Vila da Folha. Vitalidade e estratégia acima da força bruta.</p></div><div class="tile" style="margin-top:12px"><h3>⚡ Ativação detalhada</h3><p>Sela [50❤️/20🔹] do oponente.</p><p class="small">Limites de ativação no VT: Gennin 4 · Chunnin 5 · Jounnin 7 · Elite 8.</p></div><div class="tile" style="margin-top:12px"><h3>🥋 Estilo de luta</h3><p>Estratégia: tira vida e chakra do rival com selamentos e ganha no plano.</p></div><div class="tile" style="margin-top:12px"><h3>⚠️ Fraquezas e falhas</h3><p>Falha sem dano · Paralisia sem dano [70🔹] com veneno [20💔]/round · Ninjutsu [50🔹/50💔] · Taijutsu Avançado [150💔]</p></div><div class="tile" style="margin-top:12px"><h3>🎴 Cards do clã</h3><p>Cards do clã e da Vila nas lutas SC; VT libera missões, lojas e eventos.</p><p class="small">Sem montar deck, pacote ou XP: recebe cards do clã/Vila e evolui por exames e missões. Combate: 200 HP / 400 Chakra, 1 card por rodada.</p></div><div class="tile" style="margin-top:12px"><h3>🔎 Mais curiosidades</h3><p>A espiral 🌀 é o símbolo do clã e está no colete de Konoha. Elemento 🌪️ Vento.</p></div></section>
 <section id="banco"><div class="bank"><h2>🏦 Banco de Konohagakure</h2>
 <div class="bal"><div>💵 Ryos<br><b class="bal-ryos">1000</b></div><div>💎 Kessho<br><b class="bal-kessho">2000</b></div><div>🏆 Troféus<br><b class="bal-trofeus">10</b><b id="trofeus" hidden>10</b></div>
-<div>📈 Poupança<br><b>500</b><p class="small">Rende 10% todo sábado às 12h<br>Depósito mínimo: 100 Ryos</p></div></div>
-<h3>Extrato</h3><table><tr><td>Missão concluída</td><td class="gold">+100 💵</td></tr><tr><td>Rendimento da poupança</td><td class="gold">+50 💵</td></tr><tr><td>Compra na loja</td><td>-300 💵</td></tr></table></div></section>
+<div>📈 Poupança<br><b id="poupancaVal">500</b><p class="small">Rende 10% todo sábado às 12h<br>Depósito mínimo: 100 Ryos</p></div></div>
+
+<div class="bankcard"><h3>📊 Gráfico de rendimento</h3><p class="small">Projeção da poupança rendendo 10% a cada sábado, sem novos depósitos.</p><div id="grafico"></div><p class="small" id="graficoLegenda"></p></div>
+
+<div class="bankcard"><h3>📈 Depositar na poupança</h3><p class="small">Mínimo de 100 Ryos. Rende <b>10% todo sábado às 12h</b>.</p>
+<div class="bankrow"><input id="depValor" type="number" min="100" step="50" value="100" inputmode="numeric" aria-label="Valor do depósito"><button class="btn" onclick="depositarPoupanca()">Depositar</button></div>
+<div class="bankrow quick"><button onclick="depQuick(100)">100</button><button onclick="depQuick(250)">250</button><button onclick="depQuick(500)">500</button><button onclick="depQuick('max')">Tudo</button></div>
+<p class="small" id="depMsg"></p></div>
+
+<div class="bankcard"><h3>🐷 Cofrinho por meta</h3><p class="small" id="cofrinhoInfo">Guarde Ryos para um objetivo, separado do saldo.</p>
+<div class="bankrow"><input id="metaNome" placeholder="Meta (ex.: Kit Elite)" aria-label="Nome da meta"><input id="metaValor" type="number" min="1" placeholder="Valor" inputmode="numeric" aria-label="Valor da meta"></div>
+<div class="progress"><i id="cofrinhoBar"></i></div><p class="small"><b id="cofrinhoVal">0</b> guardados · <span id="cofrinhoPct">0%</span> da meta</p>
+<div class="bankrow"><input id="cofrinhoValor" type="number" min="1" value="100" inputmode="numeric" aria-label="Valor para guardar"><button class="btn" onclick="guardarCofrinho()">Guardar</button><button class="btn ghost" onclick="retirarCofrinho()">Retirar</button></div>
+<p class="small" id="cofrinhoMsg"></p></div>
+
+<h3>🧾 Extrato</h3><div id="extrato" class="extrato"></div>
+</div></section>
 <section id="loja-ryos"><div class="seg"><button class="on" onclick="show('loja-ryos')">💵 Ryos</button><button class="" onclick="show('loja-kessho')">💎 Kessho</button><button class="" onclick="show('loja-vale')">🏆 Vale</button></div><h2>💵 Loja de Ryos</h2><p class="small">Mercado da Vila da Folha. Selecione vários itens e compre tudo de uma vez no carrinho.</p><div class="shop" id="shop-ryos"></div><h3 class="sub">Mais na Vila</h3><div class="hub">
 <button onclick="show('mercador')"><span>🎩</span>Mercador Ambulante<small>missões antigas e cards exclusivos</small></button>
 <button onclick="show('mercado-negro')"><span>🌑</span>Mercado Negro<small>trocas entre ninjas com ficha</small></button>
@@ -728,4 +758,64 @@ document.querySelectorAll('.collection').forEach(function(c){new MutationObserve
 </script><script>
 function charSound(f){try{var c=window._ac||(window._ac=new(window.AudioContext||window.webkitAudioContext)());var o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(f,c.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.5,c.currentTime+.14);g.gain.setValueAtTime(.12,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.2);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.22)}catch(e){}}
 function charTalk(who){var b=document.getElementById('charBubble');var msgs={shizune:'Sou a Shizune! A Tsunade-sama está esperando seu relatório 📋',tonton:'Oinc oinc! 🐷 A Tonton aprovou você!',nick:'Isso, escreva seu nick de ninja ✍️',code:'Agora o código secreto... não conto pra ninguém 🤫'};if(b)b.textContent=msgs[who]||msgs.shizune;charSound(who=='tonton'?520:880);var el=document.querySelector(who=='tonton'?'.lc-tonton':'.lc-shizune');if(el){el.classList.remove('talk');void el.offsetWidth;el.classList.add('talk')}if(navigator.vibrate)navigator.vibrate(18)}
-</script></body></html>
+</script>
+<script>
+(function(){
+var poup=+(localStorage.getItem('slPoupanca')||500);
+var cof=JSON.parse(localStorage.getItem('slCofrinho')||'{"nome":"","meta":0,"valor":0}');
+var extrato=JSON.parse(localStorage.getItem('slExtrato')||'null')||[
+ {ico:'♏',txt:'Missão concluída',sub:'Recompensa da Vila',val:100},
+ {ico:'📈',txt:'Rendimento da poupança',sub:'Sábado às 12h · 10%',val:50},
+ {ico:'🛒',txt:'Compra na loja',sub:'Loja de Ryos',val:-300}];
+function $(i){return document.getElementById(i)}
+function ryos(){return +$('ryos').textContent}
+function setRyos(v){$('ryos').textContent=v;if(window.syncBalances)syncBalances()}
+function save(){localStorage.setItem('slPoupanca',poup);localStorage.setItem('slCofrinho',JSON.stringify(cof));localStorage.setItem('slExtrato',JSON.stringify(extrato.slice(0,30)))}
+function renderGrafico(){
+ var vals=[],v=poup;for(var i=0;i<=8;i++){vals.push(Math.round(v));v*=1.1}
+ var max=vals[8],W=340,H=150,pad=14,bw=(W-pad*2)/9;
+ var bars=vals.map(function(x,i){var h=(x/max)*(H-42);return '<rect x="'+(pad+i*bw+3)+'" y="'+(H-24-h)+'" width="'+(bw-6)+'" height="'+h+'" rx="5" fill="'+(i==0?'#8a8a9a':'url(#gg)')+'"><title>'+x+' Ryos</title></rect><text x="'+(pad+i*bw+bw/2)+'" y="'+(H-8)+'" fill="#b9b3a4" font-size="9" text-anchor="middle">'+(i==0?'hoje':'S'+i)+'</text>'}).join('');
+ $('grafico').innerHTML='<svg viewBox="0 0 '+W+' '+H+'"><defs><linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd60a"/><stop offset="1" stop-color="#ff8c42"/></linearGradient></defs>'+bars+'</svg>';
+ $('graficoLegenda').textContent='Hoje: '+vals[0]+' 💵 → em 8 sábados: '+vals[8]+' 💵 (+'+(vals[8]-vals[0])+' de rendimento)';
+}
+function renderExtrato(){
+ $('extrato').innerHTML=extrato.map(function(m){return '<div class="mov"><span class="ico">'+m.ico+'</span><span>'+m.txt+'<small>'+m.sub+'</small></span><b class="'+(m.val>=0?'pos':'neg')+'">'+(m.val>=0?'+':'')+m.val+' 💵</b></div>'}).join('');
+}
+function renderCof(){
+ if(cof.nome)$('metaNome').value=cof.nome; if(cof.meta)$('metaValor').value=cof.meta;
+ var pct=cof.meta?Math.min(100,Math.round(cof.valor/cof.meta*100)):0;
+ $('cofrinhoVal').textContent=cof.valor;$('cofrinhoPct').textContent=pct+'%';$('cofrinhoBar').style.width=pct+'%';
+ $('cofrinhoInfo').textContent=cof.meta?('Meta: '+cof.nome+' · faltam '+Math.max(0,cof.meta-cof.valor)+' Ryos'):'Guarde Ryos para um objetivo, separado do saldo.';
+}
+function render(){$('poupancaVal').textContent=poup;renderGrafico();renderExtrato();renderCof();save()}
+window.depQuick=function(v){$('depValor').value=(v=='max'?ryos():v);if(window.SFX)SFX.tap()};
+window.depositarPoupanca=function(){
+ var v=Math.floor(+$('depValor').value||0);
+ if(v<100){$('depMsg').textContent='⚠️ Depósito mínimo de 100 Ryos.';return}
+ if(v>ryos()){$('depMsg').textContent='⚠️ Saldo insuficiente: você tem '+ryos()+' Ryos.';return}
+ setRyos(ryos()-v);poup+=v;
+ extrato.unshift({ico:'📈',txt:'Depósito na poupança',sub:'Rende 10% sábado às 12h',val:-v});
+ $('depMsg').textContent='✅ '+v+' Ryos depositados. No sábado rende +'+Math.round(poup*.1)+' Ryos.';
+ if(window.SFX&&SFX.coin)SFX.coin();render();
+};
+function lerMeta(){cof.nome=$('metaNome').value.trim()||'Minha meta';cof.meta=Math.floor(+$('metaValor').value||0)}
+window.guardarCofrinho=function(){
+ lerMeta();var v=Math.floor(+$('cofrinhoValor').value||0);
+ if(!cof.meta){$('cofrinhoMsg').textContent='⚠️ Defina o valor da meta.';return}
+ if(v<1||v>ryos()){$('cofrinhoMsg').textContent='⚠️ Valor inválido ou saldo insuficiente.';return}
+ setRyos(ryos()-v);cof.valor+=v;
+ extrato.unshift({ico:'🐷',txt:'Guardado no cofrinho',sub:'Meta: '+cof.nome,val:-v});
+ $('cofrinhoMsg').textContent=cof.valor>=cof.meta?'🎉 Meta alcançada!':'✅ '+v+' Ryos guardados.';
+ if(window.SFX&&SFX.coin)SFX.coin();render();
+};
+window.retirarCofrinho=function(){
+ var v=Math.min(cof.valor,Math.floor(+$('cofrinhoValor').value||0));
+ if(v<1){$('cofrinhoMsg').textContent='⚠️ Nada para retirar.';return}
+ cof.valor-=v;setRyos(ryos()+v);
+ extrato.unshift({ico:'🐷',txt:'Retirado do cofrinho',sub:'Meta: '+(cof.nome||'—'),val:v});
+ $('cofrinhoMsg').textContent='✅ '+v+' Ryos voltaram ao saldo.';render();
+};
+render();
+})();
+</script>
+</body></html>
