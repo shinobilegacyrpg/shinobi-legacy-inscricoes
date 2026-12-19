@@ -263,6 +263,18 @@ details.book[open] .bookbody{animation:fxRise .35s var(--ease) both}
 .wstats small{display:block;margin-top:3px;font-size:10px}
 .wstats .wtotal{border-color:rgba(255,214,10,.45);background:linear-gradient(180deg,rgba(255,214,10,.16),rgba(122,13,13,.20))}
 @media(prefers-reduced-motion:reduce){.wspiral{animation:none}}
+</style><style>
+.wart,.wkanji,.wspiral,.wseal{display:none!important}
+.welcome{background:linear-gradient(135deg,rgba(90,10,18,.72),rgba(12,12,22,.96) 58%)}
+.winner{padding:14px 14px 10px;gap:12px;align-items:center}
+.wphoto{flex:0 0 82px}.wphoto img{width:82px;height:104px}
+.wtext{display:flex;flex-direction:column;justify-content:center}
+.wtag{font-size:9px}.wtext h1{font-size:21px;margin:.1em 0 .25em}
+.wtags{gap:5px;margin:4px 0}.wtags span{padding:3px 8px;font-size:11px}
+.wprog{margin:6px 0 4px;font-size:12px}
+.wstats{grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px 14px}
+.wstats div{padding:7px 2px;border-radius:12px}.wstats b{font-size:17px}.wstats small{font-size:9px}
+@media(max-width:420px){.wphoto{flex-basis:70px}.wphoto img{width:70px}.wtext h1{font-size:19px}}
 </style></head><body>
 <div id="bg"></div><div id="veil"></div>
 
@@ -277,7 +289,7 @@ details.book[open] .bookbody{animation:fxRise .35s var(--ease) both}
 <button id="back" onclick="goBack()">← Voltar</button>
 <main>
 <section id="inicio" class=on>
-<div class="welcome"><img class="wart" data-clan-img="hyuuga" alt="" aria-hidden="true"><div class="wkanji" aria-hidden="true">日向</div><div class="wspiral" aria-hidden="true">☯️</div><div class="winner"><div class="wphoto"><img id="ninjaPhoto" alt="Foto do ninja"><span class="wrank">🈂️</span></div><div class="wtext"><p class="wtag">🍃 VILA DA FOLHA · KONOHAGAKURE</p><h1 id="hello">Bem-vindo, ninja</h1><div class="wtags"><span>☯️ Clã Hyuuga</span><span>🈂️ Gennin</span><span>🌪️ Vento</span></div><div class="wprog"><span>Progresso para Chunnin ✳️</span><b>62%</b></div><div class="bar"><i style="width:62%"></i></div></div></div><div class="wstats" aria-label="Quantidade de cards"><div class="wtotal"><b id="cntTotal">0</b><small>🎴 Cards no total</small></div><div><b id="cntLojas">0</b><small>🛒 Lojas</small></div><div><b id="cntMissao">0</b><small>♏ Missões</small></div><div><b id="cntVila">0</b><small>🈴 Vila</small></div><div><b id="cntCla">0</b><small>☯️ Clã</small></div><div><b id="cntEspeciais">0</b><small>⭐ Especiais</small></div></div><div class="wseal">忍</div></div>
+<div class="welcome"><div class="winner"><div class="wphoto"><img id="ninjaPhoto" alt="Foto do ninja"><span class="wrank">🈂️</span></div><div class="wtext"><p class="wtag">🍃 VILA DA FOLHA · KONOHAGAKURE</p><h1 id="hello">Bem-vindo, ninja</h1><div class="wtags"><span>☯️ Clã Hyuuga</span><span>🈂️ Gennin</span><span>🌪️ Vento</span></div><div class="wprog"><span>Progresso para Chunnin ✳️</span><b>62%</b></div><div class="bar"><i style="width:62%"></i></div></div></div><div class="wstats" aria-label="Quantidade de cards"><div class="wtotal"><b id="cntTotal">0</b><small>🎴 Total</small></div><div><b id="cntRyos">0</b><small>💵 Loja Ryos</small></div><div><b id="cntKessho">0</b><small>💎 Loja Kessho</small></div><div><b id="cntVale">0</b><small>🏆 Loja do Vale</small></div><div><b id="cntMissao">0</b><small>♏ Missões</small></div><div><b id="cntVila">0</b><small>🈴 Vila</small></div><div><b id="cntCla">0</b><small>☯️ Clã</small></div><div><b id="cntEspeciais">0</b><small>⭐ Especiais</small></div></div></div>
 <button class="season" onclick="show('temporada')"><span class="season-tag">TEMPORADA 1</span><b>🌸 Sakura</b><small>Junte Pétalas, suba de Bronze a Lenda e dispute a Mega Missão →</small></button>
 <button class="bibhome" onclick="show('biblioteca')"><span class="bib-ico">📖</span><span><b>Biblioteca Shinobi</b><small>Pergaminhos de regras: turnos, chakra, falhas, SC e VT, exames e economia</small></span><span class="bib-go">→</span></button>
 <h3 class="sub">Os quatro clãs — toque para conhecer</h3><div class="clanbtns"><button class="clanbtn" style="--c:#e8e8e8" onclick="show('cla-hyuuga')"><img data-clan-img="hyuuga" alt="Clã Hyuuga"><span class="cb-name">☯️ Hyuuga</span><span class="cb-sub">Byakugan · 🌪️ Vento</span><span class="cb-go">Conhecer o clã →</span></button><button class="clanbtn" style="--c:#e63946" onclick="show('cla-uchiha')"><img data-clan-img="uchiha" alt="Clã Uchiha"><span class="cb-name">㊗️ Uchiha</span><span class="cb-sub">Sharingan · 🔥 Fogo</span><span class="cb-go">Conhecer o clã →</span></button><button class="clanbtn" style="--c:#2ec4b6" onclick="show('cla-senju')"><img data-clan-img="senju" alt="Clã Senju"><span class="cb-name">♓ Senju</span><span class="cb-sub">Regeneração · 🌍 Terra e 💧 Água</span><span class="cb-go">Conhecer o clã →</span></button><button class="clanbtn" style="--c:#ff8c42" onclick="show('cla-uzumaki')"><img data-clan-img="uzumaki" alt="Clã Uzumaki"><span class="cb-name">🌀 Uzumaki</span><span class="cb-sub">Selamento · 🌪️ Vento</span><span class="cb-go">Conhecer o clã →</span></button></div></section>
@@ -692,10 +704,10 @@ try{if(localStorage.getItem("shinobiLegacyAmbient")==="1"){
 <script>
 function updateCardCounts(){
   var count=function(cat){var el=document.querySelector('[data-cat="'+cat+'"]');return el?el.querySelectorAll('img').length:0};
-  var lojas=count('ryos')+count('kessho')+count('trofeus');
+  var ryos=count('ryos'),kessho=count('kessho'),vale=count('trofeus');var lojas=ryos+kessho+vale;
   var missao=count('missao'), especiais=count('especiais'), vila=count('vila'), cla=count('cla');
   var set=function(id,v){var e=document.getElementById(id);if(e)e.textContent=v};
-  set('cntLojas',lojas);set('cntMissao',missao);set('cntVila',vila);set('cntCla',cla);set('cntEspeciais',especiais);
+  set('cntRyos',ryos);set('cntKessho',kessho);set('cntVale',vale);set('cntMissao',missao);set('cntVila',vila);set('cntCla',cla);set('cntEspeciais',especiais);
   set('cntTotal',lojas+missao+especiais+vila+cla);
 }
 updateCardCounts();
