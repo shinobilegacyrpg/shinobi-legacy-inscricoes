@@ -478,11 +478,18 @@ function uploadPhoto(input){let f=input.files&&input.files[0];if(!f)return;let r
 function toggleCat(btn){let body=btn.nextElementSibling;body.hidden=!body.hidden;btn.querySelector('.catstate').textContent=body.hidden?'＋ mostrar':'－ minimizar'}
 function toggleAllCats(btn){let bodies=[...document.querySelectorAll('.catbody')];let open=bodies.some(b=>b.hidden);bodies.forEach(b=>b.hidden=!open);document.querySelectorAll('.catstate').forEach(e=>e.textContent=open?'－ minimizar':'＋ mostrar');btn.textContent=open?'Minimizar cards':'Mostrar cards'}
 (function(){try{var a=JSON.parse(sessionStorage.getItem('shinobiLegacyAuth')||'null');if(a&&a.nick){document.getElementById('nick').value=a.nick;enter();}}catch(e){}})();
-</script><audio id="radioAudio" loop preload="none" src="radio-konohagakure.mp3"></audio>
+</script><audio id="radioAudio" loop preload="none"></audio>
 <script>
 function toggleRadio(){var a=document.getElementById('radioAudio'),i=document.getElementById('radioIcon');
-if(a.paused){a.play().then(function(){i.textContent='⏸ Pausar';}).catch(function(){i.textContent='▶ Tocar';});}
-else{a.pause();i.textContent='▶ Tocar';}}
+if(!a.paused){a.pause();i.textContent='▶ Tocar';return;}
+function play(){a.play().then(function(){i.textContent='⏸ Pausar';}).catch(function(){i.textContent='▶ Tocar';});}
+if(a.src){play();return;}
+i.textContent='⏳ Carregando';
+fetch('radio-konohagakure.b64').then(function(r){return r.text();}).then(function(t){
+var bin=atob(t.replace(/\s/g,'')),bytes=new Uint8Array(bin.length);
+for(var k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
+a.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));play();
+}).catch(function(){i.textContent='▶ Tocar';});}
 document.getElementById('radioAudio').addEventListener('pause',function(){document.getElementById('radioIcon').textContent='▶ Tocar';});
 document.getElementById('radioAudio').addEventListener('play',function(){document.getElementById('radioIcon').textContent='⏸ Pausar';});
 </script>
