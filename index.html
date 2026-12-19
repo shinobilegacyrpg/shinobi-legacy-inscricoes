@@ -990,7 +990,7 @@
     .fx-aura,.fx-mist,.fx-ring,.fx-kanji,.fx-eyes i{opacity:.35!important}
   }
 </style>
-</head>
+<style>section{content-visibility:auto;contain-intrinsic-size:800px}*{will-change:auto}@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}</style></head>
 <body>
 <canvas id="ambient" aria-hidden="true"></canvas>
 
@@ -2258,5 +2258,5 @@
   renderClans(); renderSelects(); renderSummary();
 })();
 </script>
-</body>
+<script>const io=new IntersectionObserver(es=>es.forEach(e=>{e.target.style.animationPlayState=e.isIntersecting?'running':'paused'}),{rootMargin:'200px'});document.querySelectorAll('*').forEach(el=>{if(getComputedStyle(el).animationName!=='none')io.observe(el)});</script></body>
 </html>
