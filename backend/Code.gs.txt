@@ -1,0 +1,1752 @@
+/**
+ * Shinobi Legacy — Backend UNIFICADO (Google Apps Script) — colar inteiro no editor
+ * =================================================================================
+ * Um único Web App (/exec) para os dois sistemas, sem quebrar nenhum contrato:
+ *
+ * 1) INSCRIÇÕES (site de pré-registro) — planilha de inscritos
+ *    (PLANILHA_INSCRICOES_ID), abas "Inscritos" e "Lista de espera".
+ *    - GET            -> {ok, membros, vagas, limite} (+ servico/versao)
+ *    - POST sem "acao"-> inscrição {nome, whatsapp, instagram, cla, ...}
+ *    - POST {action:"login"|"estado.obter"|"estado.salvar", nick, codigo}
+ *    Comportamento idêntico ao inscricoes-site/Code.gs já publicado:
+ *    20 vagas/clã, duplicado bloqueado por WhatsApp, código SL-XXXXXXXX.
+ *
+ * 2) ÁREA DO NINJA (ninja.html) — planilha "Jogadores (fonte única)"
+ *    (PLANILHA_ID). POST {versao:1, acao:"auth.entrar"|"loja.listar"|...}
+ *    devolve {ok:true, dados:{...}} ou {ok:false, erro:{codigo, mensagem}}.
+ *    Código idêntico ao backend-area-do-ninja/Code.gs (só doGet/doPost
+ *    viraram saudeNinja_/doPostNinja_ para o roteador abaixo despachar).
+ *
+ * O roteador decide pelo corpo: tem "acao" -> Área do Ninja; senão -> inscrições.
+ * (Inscrições usam "action", Área do Ninja usa "acao": sem colisão.)
+ *
+ * ANTES DE PUBLICAR: rode setup() uma vez no editor (cria abas/colunas da
+ * Área do Ninja, catálogo INATIVO para revisão, segredos e gatilhos).
+ * Passo a passo de 5 min: GUIA-ROGER-5MIN.md nesta pasta.
+ * Gerado em 23/12/2026 a partir dos dois Code.gs originais (não alterados).
+ */
+
+
+// ======================================================================
+// Roteador unificado (único doGet/doPost do projeto)
+// ======================================================================
+
+function doGet() {
+  var resposta = { ok: true, servico: 'shinobi-legacy', versao: VERSAO_API };
+  try {
+    var inscritos = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+    resposta.membros = contagemInscritos_(inscritos);
+    resposta.vagas = vagasRestantes_();
+    resposta.limite = LIMITE_POR_CLA;
+  } catch (err) {
+    // Saúde da Área do Ninja não cai se a planilha de inscritos falhar.
+    console.error('doGet inscrições: ' + err);
+  }
+  return json_(resposta);
+}
+
+function doPost(e) {
+  var req = {};
+  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { req = {}; }
+  if (req && req.acao) return doPostNinja_(e);
+  return doPostInscricoes_(e);
+}
+
+/** Editor (opcional): confere as duas planilhas e registra no log. */
+function conferirTudo() {
+  var inscritos = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+  Logger.log('Inscrições por clã: ' + JSON.stringify(contagemInscritos_(inscritos)) +
+    ' | vagas: ' + JSON.stringify(vagasRestantes_()));
+  Logger.log('Jogadores na Área do Ninja: ' + lerJogadores_(planilha_()).length);
+}
+
+// ======================================================================
+// PARTE 1 — ÁREA DO NINJA (backend-area-do-ninja/Code.gs)
+// ======================================================================
+
+var PLANILHA_ID = '1psyWi06THue4GrqZVv-hyL4IZnaIlGMNVAxjh2nqFnE';
+var VERSAO_API = 1;
+var FUSO = 'America/Sao_Paulo';
+
+var CODIGO_VALIDADE_MIN = 10;      // validade do código de login
+var CODIGO_MAX_TENTATIVAS = 5;     // erros até invalidar o código
+var CODIGO_INTERVALO_SEG = 60;     // mínimo entre pedidos de código
+var CODIGO_MAX_POR_DIA = 10;       // teto diário de códigos por jogador
+var SESSAO_VALIDADE_DIAS = 30;     // sessão deslizante (renova ao usar)
+var POUPANCA_DEPOSITO_MIN = 100;   // depósito mínimo, como no site atual
+var POUPANCA_RENDIMENTO = 0.10;    // 10% sábado às 12h (gatilho)
+var LOCK_ESPERA_MS = 10000;
+
+// Moeda interna -> coluna de saldo na aba Jogadores.
+var COLUNA_SALDO = {
+  ryos: 'Ryos',
+  kessho: 'Kessho',
+  trofeus: 'Troféus',
+  poupanca: 'Poupança'
+};
+var MOEDAS = Object.keys(COLUNA_SALDO);
+
+var TIPOS_LANCAMENTO = [
+  'saldo_inicial', 'missao', 'torneio', 'emprego', 'compra', 'venda',
+  'poupanca_deposito', 'poupanca_resgate', 'poupanca_rendimento',
+  'ajuste_admin', 'estorno', 'conversao', 'premio', 'multa'
+];
+var ORIGENS_COLECAO = ['compra', 'missao', 'evento', 'pre_registro', 'admin', 'troca'];
+
+// Ordem das patentes para conferir PatenteMinima do catálogo.
+// A grafia segue o site atual (Chunnin/Jounnin); variantes são aceitas.
+var ORDEM_PATENTE = {
+  'estudante': 0, 'academico': 0,
+  'gennin': 1, 'genin': 1,
+  'chunnin': 2, 'chunin': 2,
+  'jounnin': 3, 'jounin': 3, 'jonin': 3,
+  'tokubetsu jounnin': 4, 'tokubetsu jounin': 4,
+  'sannin': 5,
+  'kage': 6, 'hokage': 6
+};
+
+// Colunas de cada aba. As existentes nunca são renomeadas nem reordenadas:
+// o setup só acrescenta à direita o que faltar, e todo o código lê/escreve
+// pelo NOME da coluna, não pela posição.
+var ABAS = {
+  'Jogadores': ['WhatsApp', 'Nick', 'Clã', 'Patente', 'Ryos', 'Kessho',
+    'Troféus', 'Poupança', 'Status', 'Atualizado em',
+    'IdJogador', 'NickNormalizado', 'Papel', 'CriadoEm', 'UltimoLoginEm', 'FotoUrl'],
+  'Movimentações': ['IdMovimentacao', 'DataHora', 'IdJogador', 'Nick', 'Moeda',
+    'Valor', 'SaldoApos', 'Tipo', 'Motivo', 'Referencia', 'Origem', 'ChaveIdempotencia'],
+  'Catalogo': ['IdItem', 'Loja', 'Nome', 'Descricao', 'Preco', 'Moeda',
+    'PatenteMinima', 'Estoque', 'LimitePorJogador', 'Ativo', 'ImagemUrl',
+    'Emoji', 'CategoriaColecao'],
+  'Colecao': ['IdRegistro', 'IdJogador', 'IdItem', 'Quantidade', 'Origem',
+    'ObtidoEm', 'Referencia'],
+  // Aba do atendente WhatsApp (mesma coleção, outro esquema): identidade do
+  // item = nome + categoria + moeda. Nunca renomear: o bot lê daqui.
+  'Coleção': ['WhatsApp', 'Nick', 'Item', 'Categoria', 'Moeda',
+    'Como obteve', 'Data'],
+  'Compras': ['IdCompra', 'DataHora', 'IdJogador', 'Itens', 'Total', 'Moeda',
+    'SaldoApos', 'Status', 'ChaveIdempotencia'],
+  'CodigosLogin': ['IdJogador', 'HashCodigo', 'Salt', 'CriadoEm', 'ExpiraEm',
+    'Tentativas', 'UsadoEm'],
+  'Sessoes': ['HashToken', 'IdJogador', 'CriadoEm', 'ExpiraEm', 'UltimoUsoEm',
+    'RevogadaEm'],
+  'Auditoria': ['DataHora', 'Ator', 'Acao', 'Alvo', 'Detalhe']
+};
+
+// Catálogo inicial: 140 itens individuais de lojas.json do atendente
+// (preço da categoria é POR ITEM, Roger 23/12/2026; categoria não é comprável),
+// em 23/12/2026. Entra com Ativo='nao': preços/textos precisam da revisão
+// do Roger antes de vender (desenho, seção 6.3 — em especial a Loja de
+// Kessho, em retrabalho). Descricao fica vazia de propósito: atributo de
+// card não se inventa. PatenteMinima do Vale vem da tabela "O que os
+// troféus compram" do próprio ninja.html.
+var CATALOGO_INICIAL = [
+  ['ryos-kit-ninja-basico-bomba-de-fumaca', 'ryos', "Bomba de Fumaça", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-fios-de-aco', 'ryos', "Fios de Aço", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-kikaichuu', 'ryos', "Kikaichuu", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-manipulacao-de-elementos', 'ryos', "Manipulação de Elementos", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-mochila-basica', 'ryos', "Mochila Básica", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-parasitas', 'ryos', "Parasitas", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-senbons', 'ryos', "Senbons", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-ninja-basico-shurikens', 'ryos', "Shurikens", 200, 'ryos', '', '🎒', "Kit Ninja Básico"],
+  ['ryos-kit-medico-antidoto', 'ryos', "Antídoto", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-lamen', 'ryos', "Lamen", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-narutomaki', 'ryos', "Narutomaki", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-onigiri', 'ryos', "Onigiri", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-pamonha', 'ryos', "Pamonha", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-pilula-de-cereja', 'ryos', "Pílula de Cereja", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-takoyaki', 'ryos', "Takoyaki", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-medico-yakiniku', 'ryos', "Yakiniku", 250, 'ryos', '', '🩹', "Kit Médico"],
+  ['ryos-kit-ninja-intermediario-clones-temporais', 'ryos', "Clones Temporais", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-fuma-shuriken', 'ryos', "Fūma Shuriken", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-linhas-de-chakra', 'ryos', "Linhas de Chakra", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-maca-kani', 'ryos', "Maça Kani", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-selo-de-chakra', 'ryos', "Selo de Chakra", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-selo-de-sangue', 'ryos', "Selo de Sangue", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-sino-silencioso', 'ryos', "Sino Silencioso", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-kit-ninja-intermediario-papel-bomba', 'ryos', "Papel Bomba", 300, 'ryos', '', '🧰', "Kit Ninja Intermediário"],
+  ['ryos-ninjutsus-bojutsu', 'ryos', "Bōjutsu", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-coala-gigante', 'ryos', "Coala Gigante", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-chidori-senbon', 'ryos', "Chidori Senbon", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-dragao-de-tinta', 'ryos', "Dragão de Tinta", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-gafanhoto-mutante', 'ryos', "Gafanhoto Mutante", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-ratos-de-tinta', 'ryos', "Ratos de Tinta", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-super-besta', 'ryos', "Super Besta", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-ninjutsus-urso-protetor', 'ryos', "Urso Protetor", 350, 'ryos', '', '🌀', "Ninjutsus"],
+  ['ryos-transformacao-da-natureza-mudanca-elemental', 'ryos', "Mudança Elemental", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-doton', 'ryos', "Doton", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-futon', 'ryos', "Futon", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-katon', 'ryos', "Katon", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-raiton', 'ryos', "Raiton", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-suiton', 'ryos', "Suiton", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-yang', 'ryos', "Yang", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-transformacao-da-natureza-yin', 'ryos', "Yin", 400, 'ryos', '', '🎭', "Transformação da Natureza"],
+  ['ryos-kit-ninja-avancado-armadura-de-cristal', 'ryos', "Armadura de Cristal", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-armadura-de-samurai', 'ryos', "Armadura de Samurai", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-celulas-do-hashirama', 'ryos', "Células do Hashirama", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-chooodama-rasengan', 'ryos', "Choōōdama Rasengan", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-jarro-amaldicoado', 'ryos', "Jarro Amaldiçoado", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-garras-gemeas', 'ryos', "Garras Gêmeas", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-suplimento-de-espinafre', 'ryos', "Suplimento de Espinafre", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-avancado-pilula-de-pimenta', 'ryos', "Pílula de Pimenta", 450, 'ryos', '', '⚔️', "Kit Ninja Avançado"],
+  ['ryos-kit-ninja-de-elite-armadura-de-ferro', 'ryos', "Armadura de Ferro", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-dangos', 'ryos', "Dangos", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-pilula-biju', 'ryos', "Pílula Biju", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-pilulas-suplemento-sanguineo', 'ryos', "Pílulas Suplemento Sanguíneo", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-restauracao-divina', 'ryos', "Restauração Divina", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-saque', 'ryos', "Saquê", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-profusao-das-cem-flores', 'ryos', "Profusão das Cem Flores", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-kit-ninja-de-elite-vontade-do-fogo', 'ryos', "Vontade do Fogo", 500, 'ryos', '', '👑', "Kit Ninja de Elite"],
+  ['ryos-especialidade-ninja-katana', 'ryos', "Katana", 600, 'ryos', '', '☢️', "Especialidade Ninja"],
+  ['ryos-especialidade-ninja-laminas-de-chakra', 'ryos', "Lâminas de Chakra", 600, 'ryos', '', '☢️', "Especialidade Ninja"],
+  ['ryos-especialidade-ninja-pilulas-de-comida', 'ryos', "Pílulas de Comida", 600, 'ryos', '', '☢️', "Especialidade Ninja"],
+  ['ryos-contrato-de-sangue-abelhas', 'ryos', "Abelhas", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-corvos', 'ryos', "Corvos", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-escorpiao', 'ryos', "Escorpião", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-gorila', 'ryos', "Gorila", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-ninkame', 'ryos', "Ninkame", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-ninken', 'ryos', "Ninken", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-salamandra', 'ryos', "Salamandra", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-contrato-de-sangue-tubarao', 'ryos', "Tubarão", 700, 'ryos', '', '📜', "Contrato de Sangue"],
+  ['ryos-kekkei-genkai-primaria-futton', 'ryos', "Futton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-kekkei-genkai-primaria-hyoton', 'ryos', "Hyōton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-kekkei-genkai-primaria-jiton', 'ryos', "Jiton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-kekkei-genkai-primaria-mokuton', 'ryos', "Mokuton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-kekkei-genkai-primaria-ranton', 'ryos', "Ranton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-kekkei-genkai-primaria-shoton', 'ryos', "Shōton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-kekkei-genkai-primaria-yoton', 'ryos', "Yoton", 800, 'ryos', '', '✨', "Kekkei Genkai Primária"],
+  ['ryos-dominios-de-invocacoes-cobra', 'ryos', "Cobra", 1000, 'ryos', '', '🐸', "Domínios de Invocações"],
+  ['ryos-dominios-de-invocacoes-lesma', 'ryos', "Lesma", 1000, 'ryos', '', '🐸', "Domínios de Invocações"],
+  ['ryos-dominios-de-invocacoes-sapo', 'ryos', "Sapo", 1000, 'ryos', '', '🐸', "Domínios de Invocações"],
+  ['ryos-kekkei-genkai-mediana-futton', 'ryos', "Futton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['ryos-kekkei-genkai-mediana-hyoton', 'ryos', "Hyōton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['ryos-kekkei-genkai-mediana-jiton', 'ryos', "Jiton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['ryos-kekkei-genkai-mediana-mokuton', 'ryos', "Mokuton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['ryos-kekkei-genkai-mediana-ranton', 'ryos', "Ranton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['ryos-kekkei-genkai-mediana-shoton', 'ryos', "Shōton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['ryos-kekkei-genkai-mediana-yoton', 'ryos', "Yoton", 1250, 'ryos', '', '✨', "Kekkei Genkai Mediana"],
+  ['kessho-kekkei-genkai-avancada-futton', 'kessho', "Futton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-kekkei-genkai-avancada-hyoton', 'kessho', "Hyōton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-kekkei-genkai-avancada-jiton', 'kessho', "Jiton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-kekkei-genkai-avancada-mokuton', 'kessho', "Mokuton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-kekkei-genkai-avancada-ranton', 'kessho', "Ranton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-kekkei-genkai-avancada-shoton', 'kessho', "Shōton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-kekkei-genkai-avancada-yoton', 'kessho', "Yoton", 1600, 'kessho', '', '✨', "Kekkei Genkai Avançada"],
+  ['kessho-jutsu-proibido-marca-da-maldicao', 'kessho', "Marca da Maldição", 800, 'kessho', '', '♾️', "Jutsu Proibido"],
+  ['kessho-jutsu-proibido-selo-reserva', 'kessho', "Selo Reserva", 800, 'kessho', '', '♾️', "Jutsu Proibido"],
+  ['kessho-jutsu-proibido-ceifeiro-da-morte', 'kessho', "Ceifeiro da Morte", 800, 'kessho', '', '♾️', "Jutsu Proibido"],
+  ['kessho-jutsu-proibido-byakugou-no-in', 'kessho', "Byakugou no In", 800, 'kessho', '', '♾️', "Jutsu Proibido"],
+  ['kessho-modificacao-genetica-celulas-uzumaki', 'kessho', "Células Uzumaki", 1000, 'kessho', '', '🧬', "Modificação Genética"],
+  ['kessho-modificacao-genetica-capsula-jubi', 'kessho', "Cápsula Jūbi", 1000, 'kessho', '', '🧬', "Modificação Genética"],
+  ['kessho-modificacao-genetica-celulas-hashirama', 'kessho', "Células Hashirama", 1000, 'kessho', '', '🧬', "Modificação Genética"],
+  ['kessho-modificacao-genetica-celulas-madara', 'kessho', "Células Madara", 1000, 'kessho', '', '🧬', "Modificação Genética"],
+  ['kessho-edo-tensei-kakuzu', 'kessho', "Kakuzu", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-edo-tensei-hidan', 'kessho', "Hidan", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-edo-tensei-sasori', 'kessho', "Sasori", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-edo-tensei-deidara', 'kessho', "Deidara", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-edo-tensei-itachi', 'kessho', "Itachi", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-edo-tensei-kisame', 'kessho', "Kisame", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-edo-tensei-konan', 'kessho', "Konan", 1500, 'kessho', '', '⚰️', "Edo Tensei"],
+  ['kessho-jutsu-de-alto-risco-revolta-do-mundo-do-demonio', 'kessho', "Revolta do Mundo do Demônio", 1700, 'kessho', '', '☠️', "Jutsu de Alto Risco"],
+  ['kessho-jutsu-de-alto-risco-rasenshuriken', 'kessho', "Rasenshuriken", 1700, 'kessho', '', '☠️', "Jutsu de Alto Risco"],
+  ['kessho-jutsu-de-alto-risco-portao-da-morte', 'kessho', "Portão da Morte", 1700, 'kessho', '', '☠️', "Jutsu de Alto Risco"],
+  ['kessho-jutsu-de-alto-risco-izanagi', 'kessho', "Izanagi", 1700, 'kessho', '', '☠️', "Jutsu de Alto Risco"],
+  ['kessho-jutsu-de-alto-risco-jiongu', 'kessho', "Jiongu", 1700, 'kessho', '', '☠️', "Jutsu de Alto Risco"],
+  ['kessho-modo-sabio-modo-cobra', 'kessho', "Modo Cobra", 2000, 'kessho', '', '🐸', "Modo Sábio"],
+  ['kessho-modo-sabio-modo-sapo', 'kessho', "Modo Sapo", 2000, 'kessho', '', '🐸', "Modo Sábio"],
+  ['kessho-modo-sabio-modo-lesma', 'kessho', "Modo Lesma", 2000, 'kessho', '', '🐸', "Modo Sábio"],
+  ['kessho-arte-sabia-arte-sabia-das-cobras', 'kessho', "Arte Sábia das Cobras", 2000, 'kessho', '', '🌿', "Arte Sábia"],
+  ['kessho-arte-sabia-arte-sabia-dos-sapos', 'kessho', "Arte Sábia dos Sapos", 2000, 'kessho', '', '🌿', "Arte Sábia"],
+  ['kessho-arte-sabia-arte-sabia-das-lesma', 'kessho', "Arte Sábia das Lesma", 2000, 'kessho', '', '🌿', "Arte Sábia"],
+  ['kessho-profundo-inferno-tsukuyomi-infinito', 'kessho', "Tsukuyomi Infinito", 3500, 'kessho', '', '🌌', "Profundo Inferno"],
+  ['kessho-profundo-inferno-fruto-da-arvore-divina', 'kessho', "Fruto da Árvore Divina", 3500, 'kessho', '', '🌌', "Profundo Inferno"],
+  ['kessho-profundo-inferno-mini-jubi', 'kessho', "Mini Jūbi", 3500, 'kessho', '', '🌌', "Profundo Inferno"],
+  ['kessho-profundo-inferno-modo-rikkudou', 'kessho', "Modo Rikkudou", 3500, 'kessho', '', '🌌', "Profundo Inferno"],
+  ['kessho-profundo-inferno-zetsu-negro', 'kessho', "Zetsu Negro", 3500, 'kessho', '', '🌌', "Profundo Inferno"],
+  ['trofeus-dominio-elemental-doton', 'trofeus', "Doton", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-dominio-elemental-futon', 'trofeus', "Futon", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-dominio-elemental-katon', 'trofeus', "Katon", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-dominio-elemental-raiton', 'trofeus', "Raiton", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-dominio-elemental-suiton', 'trofeus', "Suiton", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-dominio-elemental-yin', 'trofeus', "Yin", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-dominio-elemental-yang', 'trofeus', "Yang", 3, 'trofeus', '', '🌍', "Domínio Elemental"],
+  ['trofeus-kekkei-genkai-nivel-maximo-futton', 'trofeus', "Futton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-kekkei-genkai-nivel-maximo-hyoton', 'trofeus', "Hyōton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-kekkei-genkai-nivel-maximo-jiton', 'trofeus', "Jiton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-kekkei-genkai-nivel-maximo-mokuton', 'trofeus', "Mokuton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-kekkei-genkai-nivel-maximo-ranton', 'trofeus', "Ranton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-kekkei-genkai-nivel-maximo-shoton', 'trofeus', "Shōton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-kekkei-genkai-nivel-maximo-yoton', 'trofeus', "Yoton", 10, 'trofeus', '', '👁️', "Kekkei Genkai Nível Máximo"],
+  ['trofeus-loja-do-vale-chunnin-selo-periodico', 'trofeus', "Selo Periódico", 4, 'trofeus', 'Chunnin', '🏆', "Loja do Vale (Chunnin)"],
+  ['trofeus-loja-do-vale-chunnin-anulador-de-vida', 'trofeus', "Anulador de Vida", 5, 'trofeus', 'Chunnin', '🏆', "Loja do Vale (Chunnin)"],
+  ['trofeus-loja-do-vale-chunnin-protetor-de-vida', 'trofeus', "Protetor de Vida", 6, 'trofeus', 'Chunnin', '🏆', "Loja do Vale (Chunnin)"],
+  ['trofeus-loja-do-vale-chunnin-marca-do-karma', 'trofeus', "Marca do Karma", 7, 'trofeus', 'Chunnin', '🏆', "Loja do Vale (Chunnin)"],
+];
+
+// ======================================================================
+// Entrada HTTP
+// ======================================================================
+
+function saudeNinja_() {
+  // Saúde do serviço, sem expor dado nenhum.
+  return json_({ ok: true, servico: 'area-do-ninja', versao: VERSAO_API });
+}
+
+function doPostNinja_(e) {
+  try {
+    var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (req.versao && Number(req.versao) > VERSAO_API) {
+      throw erro_('VERSAO_NAO_SUPORTADA', 'Atualize a página e tente de novo.');
+    }
+    var acao = String(req.acao || '');
+    var rotas = {
+      'auth.entrar': authEntrar_,
+      'auth.sair': authSair_,
+      'perfil.obter': perfilObter_,
+      'saldo.obter': saldoObter_,
+      'extrato.listar': extratoListar_,
+      'colecao.listar': colecaoListar_,
+      'loja.listar': lojaListar_,
+      'ranking.listar': rankingListar_,
+      'compra.confirmar': compraConfirmar_,
+      'poupanca.depositar': function (r) { return poupancaMover_(r, 'depositar'); },
+      'poupanca.resgatar': function (r) { return poupancaMover_(r, 'resgatar'); },
+      'admin.creditar': function (r) { return adminCreditar_(r, 1); },
+      'admin.debitar': function (r) { return adminCreditar_(r, -1); },
+      'admin.conceder': adminConceder_,
+      'admin.gerarCodigoLogin': adminGerarCodigoLogin_,
+      'servico.codigoLogin': servicoCodigoLogin_,
+      'servico.reconciliar': servicoReconciliar_
+    };
+    if (!rotas[acao]) throw erro_('ACAO_DESCONHECIDA', 'Ação desconhecida.');
+    return json_({ ok: true, dados: rotas[acao](req) });
+  } catch (err) {
+    if (err && err.codigoErro) {
+      return json_({ ok: false, erro: { codigo: err.codigoErro, mensagem: err.message } });
+    }
+    console.error('ERRO_INTERNO: ' + (err && err.stack ? err.stack : err));
+    return json_({ ok: false, erro: { codigo: 'ERRO_INTERNO', mensagem: 'Não foi possível concluir agora. Tente novamente.' } });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function erro_(codigo, mensagem) {
+  var e = new Error(mensagem);
+  e.codigoErro = codigo;
+  return e;
+}
+
+// ======================================================================
+// Setup (rodar uma vez no editor; pode rodar de novo sem duplicar nada)
+// ======================================================================
+
+function setup() {
+  return comLock_(function () {
+    var ss = planilha_();
+    var props = PropertiesService.getScriptProperties();
+    var segredosCriados = [];
+    ['PEPPER', 'CHAVE_SERVICO'].forEach(function (nome) {
+      if (!props.getProperty(nome)) {
+        props.setProperty(nome, segredo_());
+        segredosCriados.push(nome);
+      }
+    });
+
+    Object.keys(ABAS).forEach(function (nome) { garantirAba_(ss, nome, ABAS[nome]); });
+    garantirComoUsar_(ss);
+
+    var jogadores = lerJogadores_(ss);
+    var proximoId = proximoNumeroId_(jogadores);
+    var folhaJog = ss.getSheetByName('Jogadores');
+    jogadores.forEach(function (j) {
+      if (!j.idJogador) {
+        j.idJogador = 'J' + ('0000' + proximoId++).slice(-4);
+        escreverCelula_(folhaJog, j.linha, 'IdJogador', j.idJogador);
+      }
+      if (!j.bruto['NickNormalizado']) {
+        escreverCelula_(folhaJog, j.linha, 'NickNormalizado', j.nickNormalizado);
+      }
+      if (!j.bruto['Papel']) escreverCelula_(folhaJog, j.linha, 'Papel', 'jogador');
+      if (!j.bruto['Status']) escreverCelula_(folhaJog, j.linha, 'Status', 'ativo');
+      if (!j.bruto['CriadoEm']) escreverCelula_(folhaJog, j.linha, 'CriadoEm', new Date());
+      MOEDAS.forEach(function (m) {
+        if (j.bruto[COLUNA_SALDO[m]] === '' || j.bruto[COLUNA_SALDO[m]] == null) {
+          escreverCelula_(folhaJog, j.linha, COLUNA_SALDO[m], 0);
+        }
+      });
+    });
+
+    var itensNovos = semearCatalogo_(ss);
+    garantirItemUnicoCatalogo_(ss);
+    var aberturas = lancamentosAbertura_(ss, lerJogadores_(ss));
+    var gatilhos = garantirGatilhos_();
+
+    auditar_(ss, 'setup', 'setup', '', 'abas/colunas conferidas; itens novos no catálogo: ' +
+      itensNovos + '; lançamentos de abertura: ' + aberturas);
+    var resumo = {
+      ok: true,
+      jogadores: jogadores.length,
+      itensNovosNoCatalogo: itensNovos,
+      lancamentosAbertura: aberturas,
+      segredosCriados: segredosCriados,
+      gatilhos: gatilhos
+    };
+    Logger.log('Setup concluído: ' + JSON.stringify(resumo));
+    Logger.log('Próximos passos: revisar o Catalogo (itens entram com Ativo=nao), ' +
+      'marcar Papel=admin para o Roger na aba Jogadores e só então publicar como Web App. Ver README.md.');
+    return resumo;
+  });
+}
+
+function garantirAba_(ss, nome, colunas) {
+  var folha = ss.getSheetByName(nome) || ss.insertSheet(nome);
+  var existentes = cabecalhos_(folha);
+  var faltantes = colunas.filter(function (c) { return existentes.indexOf(c) < 0; });
+  if (faltantes.length) {
+    folha.getRange(1, existentes.length + 1, 1, faltantes.length).setValues([faltantes]);
+  }
+  folha.setFrozenRows(1);
+  folha.getRange(1, 1, 1, Math.max(existentes.length + faltantes.length, 1))
+    .setFontWeight('bold');
+  return folha;
+}
+
+// Regra do item único: LimitePorJogador=1 em todo o catálogo (inclusive
+// linhas já semeadas/editadas). Ativo não é tocado: continua 'nao' até a
+// revisão do Roger.
+function garantirItemUnicoCatalogo_(ss) {
+  var folha = ss.getSheetByName('Catalogo');
+  lerTabela_(folha).forEach(function (item) {
+    if (inteiro_(item.LimitePorJogador) !== 1) {
+      escreverCelula_(folha, item.__linha, 'LimitePorJogador', 1);
+    }
+  });
+}
+
+function garantirComoUsar_(ss) {
+  var folha = ss.getSheetByName('Como usar') || ss.insertSheet('Como usar');
+  var marcador = 'Área do Ninja (backend) — regras';
+  var valores = folha.getLastRow() > 0
+    ? folha.getRange(1, 1, folha.getLastRow(), 1).getValues().flat().join('\n') : '';
+  if (valores.indexOf(marcador) >= 0) return;
+  var linhas = [
+    [''],
+    [marcador],
+    ['1. Saldo NÃO se edita na mão: toda mudança vira lançamento em Movimentações (o backend faz isso sozinho).'],
+    ['2. Errou um lançamento? Não apague nem edite: lance um estorno (admin.debitar/creditar com tipo=estorno e motivo).'],
+    ['3. Catalogo é a fonte única de preços. Item só vende com Ativo=sim. Estoque vazio = ilimitado.'],
+    ['4. CodigosLogin e Sessoes guardam só hashes — nunca código nem token em texto puro.'],
+    ['5. Esta planilha tem WhatsApp de jogadores: nunca compartilhar por link nem tornar pública.'],
+    ['6. Papel=admin na aba Jogadores libera as ações administrativas para aquele jogador.'],
+    ['7. Item é ÚNICO por jogador: comprou ou ganhou, vai para o perfil de cards e não pode ser obtido de novo (sem quantidade 2x). Vale no site e no WhatsApp.']
+  ];
+  folha.getRange(folha.getLastRow() + 1, 1, linhas.length, 1).setValues(linhas);
+}
+
+function semearCatalogo_(ss) {
+  var folha = ss.getSheetByName('Catalogo');
+  var existentes = {};
+  lerTabela_(folha).forEach(function (r) { existentes[String(r.IdItem)] = true; });
+  var novos = 0;
+  CATALOGO_INICIAL.forEach(function (item) {
+    if (existentes[item[0]]) return; // nunca sobrescreve edição do Roger
+    anexarLinha_(folha, {
+      IdItem: item[0], Loja: item[1], Nome: item[2], Descricao: item[7] || '',
+      Preco: item[3], Moeda: item[4], PatenteMinima: item[5], Estoque: '',
+      LimitePorJogador: 1, Ativo: 'nao', ImagemUrl: '', Emoji: item[6],
+      CategoriaColecao: item[1]
+    });
+    novos++;
+  });
+  return novos;
+}
+
+// Lançamento de abertura por jogador/moeda sem nenhum lançamento ainda:
+// o extrato começa explicado e a reconciliação fecha com o saldo atual.
+function lancamentosAbertura_(ss, jogadores) {
+  var comLancamento = {};
+  lerTabela_(ss.getSheetByName('Movimentações')).forEach(function (r) {
+    comLancamento[r.IdJogador + '|' + r.Moeda] = true;
+  });
+  var criados = 0;
+  jogadores.forEach(function (j) {
+    if (!j.idJogador) return;
+    MOEDAS.forEach(function (m) {
+      if (comLancamento[j.idJogador + '|' + m]) return;
+      anexarLinha_(ss.getSheetByName('Movimentações'), {
+        IdMovimentacao: novoId_('M'), DataHora: new Date(), IdJogador: j.idJogador,
+        Nick: j.nick, Moeda: m, Valor: j.saldos[m], SaldoApos: j.saldos[m],
+        Tipo: 'saldo_inicial', Motivo: 'Saldo de abertura da Área do Ninja',
+        Referencia: '', Origem: 'sistema', ChaveIdempotencia: 'abertura-' + j.idJogador + '-' + m
+      });
+      criados++;
+    });
+  });
+  return criados;
+}
+
+function garantirGatilhos_() {
+  var criados = [];
+  try {
+    var existentes = ScriptApp.getProjectTriggers().map(function (t) {
+      return t.getHandlerFunction();
+    });
+    if (existentes.indexOf('rendimentoPoupanca') < 0) {
+      ScriptApp.newTrigger('rendimentoPoupanca').timeBased()
+        .onWeekDay(ScriptApp.WeekDay.SATURDAY).atHour(12).create();
+      criados.push('rendimentoPoupanca (sábado 12h)');
+    }
+    if (existentes.indexOf('limpezaDiaria') < 0) {
+      ScriptApp.newTrigger('limpezaDiaria').timeBased().atHour(3).everyDays(1).create();
+      criados.push('limpezaDiaria (03h)');
+    }
+  } catch (e) {
+    criados.push('FALHA ao criar gatilhos: ' + e.message + ' (criar na mão — ver README)');
+  }
+  return criados;
+}
+
+/** Editor: marca um jogador como admin pelo nick. Ex.: tornarAdmin('Roger Hyuuga') */
+function tornarAdmin(nick) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var j = buscarPorNick_(ss, nick);
+    if (!j) throw new Error('Nick não encontrado: ' + nick);
+    escreverCelula_(ss.getSheetByName('Jogadores'), j.linha, 'Papel', 'admin');
+    auditar_(ss, 'editor', 'admin.tornarAdmin', j.idJogador, j.nick);
+    Logger.log(j.nick + ' agora é admin.');
+    return j.nick;
+  });
+}
+
+/**
+ * Editor (teste/piloto, antes do atendente estar ligado): gera um código de
+ * login para o nick e mostra no log de execução. O código vale 10 minutos
+ * e é de uso único. Não compartilhe o log.
+ */
+function gerarCodigoParaTeste(nick) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var j = buscarPorNick_(ss, nick);
+    if (!j) throw new Error('Nick não encontrado: ' + nick);
+    garantirIdJogador_(ss, j);
+    var codigo = codigoAleatorio_();
+    emitirCodigo_(ss, j, codigo);
+    Logger.log('Código de login de ' + j.nick + ': ' + codigo +
+      ' (vale ' + CODIGO_VALIDADE_MIN + ' min, uso único)');
+    return codigo;
+  });
+}
+
+// ======================================================================
+// Autenticação e sessão
+// ======================================================================
+
+function authEntrar_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var generico = function () {
+      return erro_('CODIGO_INVALIDO',
+        'Nick ou código inválido. Peça um novo código no WhatsApp.');
+    };
+    var nick = String(req.nick || '').trim();
+    var codigo = String(req.codigo || '').trim();
+    if (!nick || !codigo) throw generico();
+
+    var jogador = buscarPorNick_(ss, nick);
+    if (!jogador || !jogadorAtivo_(jogador)) {
+      auditar_(ss, 'site', 'auth.entrar.falha', normalizar_(nick), 'nick inexistente ou inativo');
+      throw generico(); // não revela se o nick existe
+    }
+    garantirIdJogador_(ss, jogador);
+
+    var folhaCod = ss.getSheetByName('CodigosLogin');
+    var registro = lerTabela_(folhaCod)
+      .filter(function (r) { return r.IdJogador === jogador.idJogador && !r.UsadoEm; })
+      .sort(function (a, b) { return data_(b.CriadoEm) - data_(a.CriadoEm); })[0];
+    var agora = new Date();
+    if (!registro || data_(registro.ExpiraEm) <= agora ||
+        Number(registro.Tentativas || 0) >= CODIGO_MAX_TENTATIVAS) {
+      auditar_(ss, 'site', 'auth.entrar.falha', jogador.idJogador, 'sem código válido');
+      throw generico();
+    }
+
+    var hash = hashCodigo_(codigo, String(registro.Salt));
+    if (!igualConstante_(hash, String(registro.HashCodigo))) {
+      var tentativas = Number(registro.Tentativas || 0) + 1;
+      escreverCelula_(folhaCod, registro.__linha, 'Tentativas', tentativas);
+      auditar_(ss, 'site', 'auth.entrar.falha', jogador.idJogador,
+        'código errado (tentativa ' + tentativas + ')');
+      throw generico();
+    }
+
+    escreverCelula_(folhaCod, registro.__linha, 'UsadoEm', agora); // uso único
+    var token = segredo_(); // 64 hex; na planilha fica só o hash
+    anexarLinha_(ss.getSheetByName('Sessoes'), {
+      HashToken: hashToken_(token), IdJogador: jogador.idJogador,
+      CriadoEm: agora,
+      ExpiraEm: new Date(agora.getTime() + SESSAO_VALIDADE_DIAS * 86400000),
+      UltimoUsoEm: agora, RevogadaEm: ''
+    });
+    escreverCelula_(ss.getSheetByName('Jogadores'), jogador.linha, 'UltimoLoginEm', agora);
+    jogador.ultimoLoginEm = agora;
+    auditar_(ss, 'site', 'auth.entrar', jogador.idJogador, jogador.nick);
+    return { token: token, perfil: perfilPublico_(ss, jogador) };
+  });
+}
+
+function authSair_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var sessao = buscarSessao_(ss, req.token);
+    if (sessao) {
+      escreverCelula_(ss.getSheetByName('Sessoes'), sessao.__linha, 'RevogadaEm', new Date());
+      auditar_(ss, 'site', 'auth.sair', sessao.IdJogador, '');
+    }
+    return { saiu: true }; // idempotente: sair sem sessão também é ok
+  });
+}
+
+function buscarSessao_(ss, token) {
+  if (!token) return null;
+  var hash = hashToken_(String(token));
+  var sessoes = lerTabela_(ss.getSheetByName('Sessoes'));
+  for (var i = 0; i < sessoes.length; i++) {
+    if (igualConstante_(String(sessoes[i].HashToken), hash)) return sessoes[i];
+  }
+  return null;
+}
+
+/** Valida o token e devolve o jogador; renova a sessão de forma preguiçosa. */
+function autenticar_(ss, token) {
+  var sessao = buscarSessao_(ss, token);
+  var agora = new Date();
+  if (!sessao || sessao.RevogadaEm || data_(sessao.ExpiraEm) <= agora) {
+    throw erro_('NAO_AUTENTICADO', 'Sessão expirada. Entre novamente.');
+  }
+  var jogador = buscarPorId_(ss, sessao.IdJogador);
+  if (!jogador || !jogadorAtivo_(jogador)) {
+    throw erro_('NAO_AUTENTICADO', 'Sessão expirada. Entre novamente.');
+  }
+  // Toque no máximo 1x/hora para leitura não virar escrita toda hora.
+  if (agora - data_(sessao.UltimoUsoEm) > 3600000) {
+    try {
+      var folha = ss.getSheetByName('Sessoes');
+      escreverCelula_(folha, sessao.__linha, 'UltimoUsoEm', agora);
+      if (data_(sessao.ExpiraEm) - agora < (SESSAO_VALIDADE_DIAS / 2) * 86400000) {
+        escreverCelula_(folha, sessao.__linha, 'ExpiraEm',
+          new Date(agora.getTime() + SESSAO_VALIDADE_DIAS * 86400000));
+      }
+    } catch (e) { /* renovação é best-effort; a leitura continua */ }
+  }
+  return jogador;
+}
+
+// ======================================================================
+// Leitura do jogador
+// ======================================================================
+
+function perfilPublico_(ss, jogador) {
+  var colecao = colecaoDoJogador_(ss, jogador);
+  return {
+    idJogador: jogador.idJogador,
+    nick: jogador.nick,
+    cla: jogador.cla,
+    patente: jogador.patente,
+    papel: jogador.papel,
+    fotoUrl: jogador.fotoUrl,
+    saldos: jogador.saldos,
+    colecao: { total: colecao.total, porCategoria: colecao.porCategoria },
+    criadoEm: iso_(jogador.criadoEm),
+    ultimoLoginEm: iso_(jogador.ultimoLoginEm),
+    atualizadoEm: iso_(jogador.atualizadoEm)
+  };
+}
+
+function perfilObter_(req) {
+  var ss = planilha_();
+  return perfilPublico_(ss, autenticar_(ss, req.token));
+}
+
+function saldoObter_(req) {
+  var ss = planilha_();
+  var jogador = autenticar_(ss, req.token);
+  return { saldos: jogador.saldos, atualizadoEm: iso_(jogador.atualizadoEm) };
+}
+
+function extratoListar_(req) {
+  var ss = planilha_();
+  var jogador = autenticar_(ss, req.token);
+  var moeda = req.moeda ? moedaValida_(req.moeda) : '';
+  var limite = Math.min(Math.max(parseInt(req.limite, 10) || 50, 1), 200);
+  var deslocamento = Math.max(parseInt(req.deslocamento, 10) || 0, 0);
+  var linhas = lerTabela_(ss.getSheetByName('Movimentações'))
+    .filter(function (r) {
+      return r.IdJogador === jogador.idJogador && (!moeda || r.Moeda === moeda);
+    })
+    .sort(function (a, b) {
+      return (data_(b.DataHora) - data_(a.DataHora)) || (b.__linha - a.__linha);
+    });
+  return {
+    total: linhas.length,
+    lancamentos: linhas.slice(deslocamento, deslocamento + limite).map(function (r) {
+      return {
+        idMovimentacao: r.IdMovimentacao, dataHora: iso_(r.DataHora),
+        moeda: r.Moeda, valor: Number(r.Valor), saldoApos: Number(r.SaldoApos),
+        tipo: r.Tipo, motivo: r.Motivo, referencia: r.Referencia, origem: r.Origem
+      };
+    })
+  };
+}
+
+function colecaoDoJogador_(ss, jogadorOuId) {
+  var jogador = typeof jogadorOuId === 'object' ? jogadorOuId : null;
+  var idJogador = jogador ? jogador.idJogador : jogadorOuId;
+  var catalogo = {};
+  lerTabela_(ss.getSheetByName('Catalogo')).forEach(function (item) {
+    catalogo[item.IdItem] = item;
+  });
+  var porItem = {};
+  function registrar(idItem, origem, obtidoEm) {
+    if (!idItem || porItem[idItem]) return; // item único: 1 registro no perfil
+    var item = catalogo[idItem] || {};
+    porItem[idItem] = {
+      idItem: idItem, nome: item.Nome || idItem,
+      descricao: item.Descricao || '', emoji: item.Emoji || '',
+      imagemUrl: item.ImagemUrl || '',
+      categoria: item.CategoriaColecao || 'especiais',
+      quantidade: 1, origens: origem ? [origem] : [],
+      obtidoEm: data_(obtidoEm) || null
+    };
+  }
+  lerTabela_(ss.getSheetByName('Colecao'))
+    .filter(function (r) { return r.IdJogador === idJogador; })
+    .forEach(function (r) {
+      if (Number(r.Quantidade || 0) > 0) registrar(r.IdItem, r.Origem, r.ObtidoEm);
+    });
+  // Itens obtidos pelo atendente WhatsApp (aba Coleção: nome+categoria+moeda)
+  if (jogador && jogador.whatsapp) {
+    itensAtendenteDoJogador_(ss, jogador).forEach(function (idItem) {
+      registrar(idItem, 'whatsapp', null);
+    });
+  }
+  var porCategoria = {}, total = 0;
+  var itens = Object.keys(porItem).map(function (k) {
+    var i = porItem[k];
+    i.obtidoEm = iso_(i.obtidoEm);
+    porCategoria[i.categoria] = (porCategoria[i.categoria] || 0) + 1;
+    total++;
+    return i;
+  }).sort(function (a, b) {
+    return (a.categoria + a.nome).localeCompare(b.categoria + b.nome);
+  });
+  return { itens: itens, total: total, porCategoria: porCategoria };
+}
+
+// Mapeia a aba Coleção do atendente (WhatsApp/Nick/Item/Categoria/Moeda)
+// para IdItem do catálogo. Categoria do atendente = Descricao do catálogo
+// (a categoria da loja, ex. "Kit Médico"); moeda idem.
+function itensAtendenteDoJogador_(ss, jogador) {
+  var folha = ss.getSheetByName('Coleção');
+  if (!folha || !jogador.whatsapp) return [];
+  var porChave = {};
+  lerTabela_(ss.getSheetByName('Catalogo')).forEach(function (item) {
+    porChave[chaveItemAtendente_(item.Nome, item.Descricao, item.Moeda)] = item.IdItem;
+  });
+  var ids = [];
+  lerTabela_(folha).forEach(function (r) {
+    if (digitos_(r.WhatsApp) !== digitos_(jogador.whatsapp)) return;
+    var id = porChave[chaveItemAtendente_(r.Item, r.Categoria, r.Moeda)];
+    if (id && ids.indexOf(id) < 0) ids.push(id);
+  });
+  return ids;
+}
+
+function chaveItemAtendente_(nome, categoria, moeda) {
+  return [nome, categoria, moeda].map(function (v) {
+    return String(v || '').trim().toLowerCase();
+  }).join('|');
+}
+
+function colecaoListar_(req) {
+  var ss = planilha_();
+  var jogador = autenticar_(ss, req.token);
+  return colecaoDoJogador_(ss, jogador);
+}
+
+/** Vitrine pública (decisão recomendada nº 13): listar não exige login. */
+function lojaListar_(req) {
+  var ss = planilha_();
+  var loja = String(req.loja || '').trim().toLowerCase();
+  if (loja === 'trofeus' || loja === 'troféus') loja = 'vale';
+  if (loja && ['ryos', 'kessho', 'vale'].indexOf(loja) < 0) {
+    throw erro_('VALOR_INVALIDO', 'Loja desconhecida.');
+  }
+  var itens = lerTabela_(ss.getSheetByName('Catalogo'))
+    .filter(function (item) {
+      return ativoSim_(item.Ativo) && (!loja || String(item.Loja).toLowerCase() === loja);
+    })
+    .map(function (item) {
+      return {
+        idItem: item.IdItem, loja: item.Loja, nome: item.Nome,
+        descricao: item.Descricao || '', preco: inteiro_(item.Preco),
+        moeda: item.Moeda, patenteMinima: item.PatenteMinima || '',
+        estoque: item.Estoque === '' || item.Estoque == null ? null : inteiro_(item.Estoque),
+        limitePorJogador: 1, // item único por jogador (Roger, 23/12/2026)
+        emoji: item.Emoji || '', imagemUrl: item.ImagemUrl || '',
+        categoriaColecao: item.CategoriaColecao || item.Loja
+      };
+    });
+  return { loja: loja || 'todas', itens: itens };
+}
+
+function rankingListar_(req) {
+  var ss = planilha_();
+  var moeda = moedaValida_(req.moeda || 'ryos');
+  var limite = Math.min(Math.max(parseInt(req.limite, 10) || 20, 1), 100);
+  var jogadores = lerJogadores_(ss)
+    .filter(jogadorAtivo_)
+    .sort(function (a, b) { return b.saldos[moeda] - a.saldos[moeda]; })
+    .slice(0, limite)
+    .map(function (j, i) {
+      // Só dado já público nos grupos: nunca WhatsApp.
+      return { posicao: i + 1, nick: j.nick, cla: j.cla, patente: j.patente, valor: j.saldos[moeda] };
+    });
+  return { moeda: moeda, jogadores: jogadores };
+}
+
+// ======================================================================
+// Compra (idempotente, com lock, débito no ledger e card na coleção)
+// ======================================================================
+
+function compraConfirmar_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var jogador = autenticar_(ss, req.token);
+    var chave = chaveObrigatoria_(req);
+    var itensPedido = normalizarItensPedido_(req.itens);
+    var canonico = JSON.stringify(itensPedido);
+
+    // Idempotência antes de qualquer validação: repetir devolve o original
+    // mesmo se o item saiu de venda depois.
+    var folhaCompras = ss.getSheetByName('Compras');
+    var anterior = lerTabela_(folhaCompras).filter(function (c) {
+      return c.ChaveIdempotencia === chave;
+    })[0];
+    if (anterior) {
+      var itensAnteriores = [];
+      try {
+        itensAnteriores = JSON.parse(anterior.Itens || '[]').map(function (i) {
+          return { idItem: i.idItem, qtd: i.qtd };
+        }).sort(function (a, b) { return a.idItem < b.idItem ? -1 : 1; });
+      } catch (e) { /* JSON quebrado cai em CHAVE_REUTILIZADA abaixo */ }
+      if (anterior.IdJogador !== jogador.idJogador ||
+          JSON.stringify(itensAnteriores) !== canonico) {
+        throw erro_('CHAVE_REUTILIZADA',
+          'Esta chave de compra já foi usada para outro pedido.');
+      }
+      return {
+        idCompra: anterior.IdCompra, total: inteiro_(anterior.Total),
+        moeda: anterior.Moeda, saldoApos: inteiro_(anterior.SaldoApos),
+        saldos: jogador.saldos, repetida: true
+      };
+    }
+
+    var catalogo = {};
+    lerTabela_(ss.getSheetByName('Catalogo')).forEach(function (item) {
+      catalogo[item.IdItem] = item;
+    });
+    var possuidos = quantidadesPossuidas_(ss, jogador);
+    var moeda = '', total = 0;
+    var detalhes = itensPedido.map(function (pedido) {
+      var item = catalogo[pedido.idItem];
+      if (!item || !ativoSim_(item.Ativo)) {
+        throw erro_('ITEM_INDISPONIVEL', 'Um dos itens não está mais à venda.');
+      }
+      var moedaItem = moedaValida_(item.Moeda);
+      if (!moeda) moeda = moedaItem;
+      if (moedaItem !== moeda) {
+        throw erro_('VALOR_INVALIDO', 'Compre de uma loja por vez.');
+      }
+      if (item.PatenteMinima && !patenteSuficiente_(jogador.patente, item.PatenteMinima)) {
+        throw erro_('PATENTE_INSUFICIENTE',
+          '"' + item.Nome + '" exige patente ' + item.PatenteMinima + '.');
+      }
+      if (item.Estoque !== '' && item.Estoque != null &&
+          inteiro_(item.Estoque) < pedido.qtd) {
+        throw erro_('ESTOQUE_ESGOTADO', '"' + item.Nome + '" esgotou.');
+      }
+      if ((possuidos[pedido.idItem] || 0) > 0) {
+        throw erro_('JA_OBTIDO',
+          'Você já tem "' + item.Nome + '" no seu perfil de cards. ' +
+          'Item é único por jogador: não dá para comprar de novo.');
+      }
+      var preco = inteiro_(item.Preco);
+      if (preco < 0) throw erro_('ITEM_INDISPONIVEL', 'Item com preço inválido no catálogo.');
+      total += preco * pedido.qtd;
+      return { item: item, qtd: pedido.qtd, precoUnit: preco };
+    });
+
+    // Preço mudou entre abrir a loja e confirmar: falha pedindo revisão,
+    // sem surpresa (desenho 7.4.3), quando o site informa o total esperado.
+    if (req.totalEsperado != null && inteiro_(req.totalEsperado) !== total) {
+      throw erro_('PRECO_ALTERADO',
+        'O preço mudou. Confira o novo total (' + total + ') e confirme de novo.');
+    }
+    if (jogador.saldos[moeda] < total) {
+      throw erro_('SALDO_INSUFICIENTE', 'Saldo insuficiente para esta compra.');
+    }
+
+    var idCompra = novoId_('C');
+    var nomes = detalhes.map(function (d) {
+      return d.item.Nome + (d.qtd > 1 ? ' x' + d.qtd : '');
+    }).join(', ');
+    var nomeLoja = { ryos: 'Loja de Ryos', kessho: 'Loja de Kessho', trofeus: 'Loja do Vale' }[moeda];
+
+    // Ordem de escrita fixa (desenho 7.4): Compras -> ledger -> saldo -> coleção.
+    anexarLinha_(folhaCompras, {
+      IdCompra: idCompra, DataHora: new Date(), IdJogador: jogador.idJogador,
+      Itens: JSON.stringify(detalhes.map(function (d) {
+        return { idItem: d.item.IdItem, qtd: d.qtd, precoUnit: d.precoUnit };
+      })),
+      Total: total, Moeda: moeda, SaldoApos: jogador.saldos[moeda] - total,
+      Status: 'confirmada', ChaveIdempotencia: chave
+    });
+    var lancamento = lancar_(ss, jogador, moeda, -total, 'compra',
+      'Compra ' + nomeLoja + ': ' + nomes, idCompra, 'site', chave);
+
+    var folhaCatalogo = ss.getSheetByName('Catalogo');
+    detalhes.forEach(function (d) {
+      if (d.item.Estoque !== '' && d.item.Estoque != null) {
+        escreverCelula_(folhaCatalogo, d.item.__linha, 'Estoque',
+          inteiro_(d.item.Estoque) - d.qtd);
+      }
+      concederCard_(ss, jogador, d.item.IdItem, d.qtd, 'compra', idCompra);
+    });
+    auditar_(ss, 'site', 'compra.confirmar', jogador.idJogador,
+      idCompra + ' total ' + total + ' ' + moeda);
+    return {
+      idCompra: idCompra, total: total, moeda: moeda,
+      saldoApos: lancamento.saldoApos, saldos: jogador.saldos,
+      itens: detalhes.map(function (d) {
+        return { idItem: d.item.IdItem, nome: d.item.Nome, qtd: d.qtd };
+      }),
+      repetida: false
+    };
+  });
+}
+
+function normalizarItensPedido_(itens) {
+  if (!Array.isArray(itens) || !itens.length || itens.length > 50) {
+    throw erro_('VALOR_INVALIDO', 'Carrinho vazio ou grande demais.');
+  }
+  var vistos = {};
+  itens.forEach(function (i) {
+    var idItem = String((i && i.idItem) || '').trim();
+    var qtd = inteiro_((i && i.qtd) == null ? 1 : i.qtd);
+    if (!idItem) {
+      throw erro_('VALOR_INVALIDO', 'Item inválido no carrinho.');
+    }
+    if (qtd !== 1) {
+      throw erro_('ITEM_UNICO',
+        'Item é único por jogador: sem quantidade 2x do mesmo item.');
+    }
+    if (vistos[idItem]) {
+      throw erro_('ITEM_UNICO',
+        'Item repetido no carrinho: item é único por jogador.');
+    }
+    vistos[idItem] = true;
+  });
+  return Object.keys(vistos).sort().map(function (idItem) {
+    return { idItem: idItem, qtd: 1 };
+  });
+}
+
+function quantidadesPossuidas_(ss, jogadorOuId) {
+  var jogador = typeof jogadorOuId === 'object' ? jogadorOuId : null;
+  var idJogador = jogador ? jogador.idJogador : jogadorOuId;
+  var qtd = {};
+  lerTabela_(ss.getSheetByName('Colecao'))
+    .filter(function (r) { return r.IdJogador === idJogador; })
+    .forEach(function (r) {
+      if (Number(r.Quantidade || 0) > 0) qtd[r.IdItem] = 1;
+    });
+  if (jogador) {
+    itensAtendenteDoJogador_(ss, jogador).forEach(function (idItem) {
+      qtd[idItem] = 1;
+    });
+  }
+  return qtd;
+}
+
+function concederCard_(ss, jogador, idItem, qtd, origem, referencia) {
+  if (inteiro_(qtd) !== 1) {
+    throw erro_('ITEM_UNICO',
+      'Item é único por jogador: sem quantidade 2x do mesmo item.');
+  }
+  if ((quantidadesPossuidas_(ss, jogador)[idItem] || 0) > 0) {
+    throw erro_('JA_OBTIDO',
+      'Este jogador já tem o item no perfil de cards. ' +
+      'Item é único por jogador: não pode ser obtido de novo.');
+  }
+  var idRegistro = novoId_('R');
+  anexarLinha_(ss.getSheetByName('Colecao'), {
+    IdRegistro: idRegistro, IdJogador: jogador.idJogador, IdItem: idItem,
+    Quantidade: 1, Origem: origem, ObtidoEm: new Date(), Referencia: referencia
+  });
+  // Espelha na aba Coleção do atendente WhatsApp, para a posse valer nos
+  // dois canais (comprar/ganhar aqui bloqueia no WhatsApp e vice-versa).
+  var item = lerTabela_(ss.getSheetByName('Catalogo')).filter(function (i) {
+    return i.IdItem === idItem;
+  })[0];
+  if (item && jogador.whatsapp) {
+    var folhaAtendente = ss.getSheetByName('Coleção') ||
+      garantirAba_(ss, 'Coleção', ABAS['Coleção']);
+    anexarLinha_(folhaAtendente, {
+      WhatsApp: jogador.whatsapp, Nick: jogador.nick, Item: item.Nome,
+      Categoria: item.Descricao || '', Moeda: item.Moeda,
+      'Como obteve': origem === 'compra' ? 'compra' : 'ganho: ' + origem,
+      Data: Utilities.formatDate(new Date(), FUSO, 'dd/MM/yyyy HH:mm')
+    });
+  }
+  return idRegistro;
+}
+
+// ======================================================================
+// Poupança
+// ======================================================================
+
+function poupancaMover_(req, operacao) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var jogador = autenticar_(ss, req.token);
+    var chave = chaveObrigatoria_(req);
+    var valor = inteiro_(req.valor);
+    var tipo = operacao === 'depositar' ? 'poupanca_deposito' : 'poupanca_resgate';
+
+    var anterior = lancamentoPorChave_(ss, chave);
+    if (anterior) {
+      if (anterior.IdJogador !== jogador.idJogador || anterior.Tipo !== tipo ||
+          Math.abs(Number(anterior.Valor)) !== valor) {
+        throw erro_('CHAVE_REUTILIZADA', 'Esta chave já foi usada para outra operação.');
+      }
+      return { saldos: jogador.saldos, repetida: true };
+    }
+
+    if (operacao === 'depositar') {
+      if (valor < POUPANCA_DEPOSITO_MIN) {
+        throw erro_('VALOR_INVALIDO',
+          'Depósito mínimo de ' + POUPANCA_DEPOSITO_MIN + ' Ryos.');
+      }
+      if (jogador.saldos.ryos < valor) {
+        throw erro_('SALDO_INSUFICIENTE', 'Saldo de Ryos insuficiente.');
+      }
+      lancar_(ss, jogador, 'ryos', -valor, tipo, 'Depósito na poupança', '', 'site', chave);
+      lancar_(ss, jogador, 'poupanca', valor, tipo, 'Depósito na poupança', '', 'site', chave);
+    } else {
+      if (valor < 1) throw erro_('VALOR_INVALIDO', 'Valor inválido.');
+      if (jogador.saldos.poupanca < valor) {
+        throw erro_('SALDO_INSUFICIENTE', 'Saldo da poupança insuficiente.');
+      }
+      lancar_(ss, jogador, 'poupanca', -valor, tipo, 'Resgate da poupança', '', 'site', chave);
+      lancar_(ss, jogador, 'ryos', valor, tipo, 'Resgate da poupança', '', 'site', chave);
+    }
+    auditar_(ss, 'site', 'poupanca.' + operacao, jogador.idJogador, String(valor));
+    return { saldos: jogador.saldos, repetida: false };
+  });
+}
+
+/** Gatilho semanal (sábado 12h): 10% sobre a poupança, mínimo de 100 Ryos. */
+function rendimentoPoupanca() {
+  return comLock_(function () {
+    var ss = planilha_();
+    var semana = Utilities.formatDate(new Date(), FUSO, "YYYY-'W'ww");
+    var pagos = 0;
+    lerJogadores_(ss).filter(jogadorAtivo_).forEach(function (jogador) {
+      if (!jogador.idJogador || jogador.saldos.poupanca < POUPANCA_DEPOSITO_MIN) return;
+      var chave = 'rendimento-' + semana + '-' + jogador.idJogador;
+      if (lancamentoPorChave_(ss, chave)) return; // rodar 2x não paga 2x
+      var rendimento = Math.max(1, Math.floor(jogador.saldos.poupanca * POUPANCA_RENDIMENTO));
+      lancar_(ss, jogador, 'poupanca', rendimento, 'poupanca_rendimento',
+        'Rendimento da poupança (10% sábado)', semana, 'sistema', chave);
+      pagos++;
+    });
+    auditar_(ss, 'sistema', 'poupanca.rendimento', semana, pagos + ' jogador(es)');
+    Logger.log('Rendimento ' + semana + ': ' + pagos + ' jogador(es).');
+    return pagos;
+  });
+}
+
+// ======================================================================
+// Admin e serviço (atendente)
+// ======================================================================
+
+/** Admin = sessão de jogador com Papel=admin, ou chave de serviço do bot. */
+function autorizarAdmin_(ss, req) {
+  if (chaveServicoValida_(req.chaveServico)) return 'servico';
+  try {
+    var jogador = autenticar_(ss, req.token);
+    if (jogador.papel === 'admin') return 'admin:' + jogador.nick;
+  } catch (e) { /* cai no erro genérico abaixo */ }
+  auditar_(ss, 'site', 'admin.negado', '', 'tentativa sem papel admin/chave');
+  throw erro_('NAO_AUTENTICADO', 'Acesso não autorizado.');
+}
+
+function adminCreditar_(req, sinal) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var ator = autorizarAdmin_(ss, req);
+    var chave = chaveObrigatoria_(req);
+    var jogador = resolverJogador_(ss, req);
+    var moeda = moedaValida_(req.moeda);
+    var valor = inteiro_(req.valor);
+    var tipo = String(req.tipo || 'ajuste_admin');
+    var motivo = String(req.motivo || '').trim();
+    if (valor < 1) throw erro_('VALOR_INVALIDO', 'Valor deve ser inteiro positivo.');
+    if (TIPOS_LANCAMENTO.indexOf(tipo) < 0) {
+      throw erro_('VALOR_INVALIDO', 'Tipo de lançamento desconhecido: ' + tipo);
+    }
+    if (!motivo) throw erro_('VALOR_INVALIDO', 'Motivo é obrigatório.');
+    garantirIdJogador_(ss, jogador);
+
+    var anterior = lancamentoPorChave_(ss, chave);
+    if (anterior) {
+      if (anterior.IdJogador !== jogador.idJogador || anterior.Moeda !== moeda ||
+          Number(anterior.Valor) !== sinal * valor) {
+        throw erro_('CHAVE_REUTILIZADA', 'Esta chave já foi usada para outra operação.');
+      }
+      return { idJogador: jogador.idJogador, saldos: jogador.saldos, repetida: true };
+    }
+    if (sinal < 0 && jogador.saldos[moeda] < valor && !req.permitirNegativo) {
+      throw erro_('SALDO_INSUFICIENTE',
+        'Débito maior que o saldo (use permitirNegativo só se for multa combinada).');
+    }
+    var lancamento = lancar_(ss, jogador, moeda, sinal * valor, tipo, motivo,
+      String(req.referencia || ''), ator === 'servico' ? 'atendente' : 'admin', chave);
+    auditar_(ss, ator, sinal > 0 ? 'admin.creditar' : 'admin.debitar',
+      jogador.idJogador, (sinal * valor) + ' ' + moeda + ' — ' + motivo);
+    return {
+      idJogador: jogador.idJogador, idMovimentacao: lancamento.idMovimentacao,
+      saldos: jogador.saldos, repetida: false
+    };
+  });
+}
+
+function adminConceder_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var ator = autorizarAdmin_(ss, req);
+    var chave = chaveObrigatoria_(req);
+    var jogador = resolverJogador_(ss, req);
+    garantirIdJogador_(ss, jogador);
+    var idItem = String(req.idItem || '').trim();
+    var qtd = inteiro_(req.qtd == null ? 1 : req.qtd);
+    var origem = String(req.origem || 'admin');
+    if (ORIGENS_COLECAO.indexOf(origem) < 0 || origem === 'compra') {
+      throw erro_('VALOR_INVALIDO', 'Origem inválida para concessão.');
+    }
+    if (qtd !== 1) {
+      throw erro_('ITEM_UNICO',
+        'Item é único por jogador: concessão é de 1 item, sem quantidade 2x.');
+    }
+    var item = lerTabela_(ss.getSheetByName('Catalogo')).filter(function (i) {
+      return i.IdItem === idItem;
+    })[0];
+    if (!item) {
+      throw erro_('ITEM_INDISPONIVEL',
+        'Item não existe no Catalogo (cadastre lá antes, mesmo com Ativo=nao).');
+    }
+    var anterior = lerTabela_(ss.getSheetByName('Colecao')).filter(function (r) {
+      return r.Referencia === chave;
+    })[0];
+    if (anterior) {
+      if (anterior.IdJogador !== jogador.idJogador || anterior.IdItem !== idItem ||
+          Number(anterior.Quantidade) !== qtd) {
+        throw erro_('CHAVE_REUTILIZADA', 'Esta chave já foi usada para outra concessão.');
+      }
+      return { idJogador: jogador.idJogador, idItem: idItem, repetida: true };
+    }
+    var idRegistro = concederCard_(ss, jogador, idItem, qtd, origem, chave);
+    auditar_(ss, ator, 'admin.conceder', jogador.idJogador,
+      idItem + ' x' + qtd + ' (' + origem + ')' +
+      (req.motivo ? ' — ' + String(req.motivo).slice(0, 120) : ''));
+    return { idJogador: jogador.idJogador, idItem: idItem, idRegistro: idRegistro, repetida: false };
+  });
+}
+
+/**
+ * Plano B manual (desenho 9.9): admin/serviço gera o código e entrega ele
+ * mesmo no WhatsApp. O código volta UMA vez nesta resposta — tratar como
+ * segredo, nunca registrar em log/planilha.
+ */
+function adminGerarCodigoLogin_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var ator = autorizarAdmin_(ss, req);
+    var jogador = resolverJogador_(ss, req);
+    garantirIdJogador_(ss, jogador);
+    conferirLimiteCodigos_(ss, jogador);
+    var codigo = codigoAleatorio_();
+    var expiraEm = emitirCodigo_(ss, jogador, codigo);
+    auditar_(ss, ator, 'admin.gerarCodigoLogin', jogador.idJogador, jogador.nick);
+    return { idJogador: jogador.idJogador, codigo: codigo, expiraEm: iso_(expiraEm) };
+  });
+}
+
+/**
+ * Só o atendente chama (chave de serviço), depois de entregar o código no
+ * privado do jogador. Dois modos:
+ *  A) recomendado: { whatsapp, codigo } — o servidor gera salt e hash com o
+ *     pepper, que nunca sai das Script Properties.
+ *  B) desenho original: { whatsapp, hashCodigo, salt, expiraEm } — o bot
+ *     calculou SHA-256(salt + ':' + codigo + ':' + pepper); exige o pepper
+ *     também no ambiente do bot.
+ */
+function servicoCodigoLogin_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    if (!chaveServicoValida_(req.chaveServico)) {
+      auditar_(ss, 'servico', 'servico.codigoLogin.negado', '', 'chave inválida');
+      throw erro_('NAO_AUTENTICADO', 'Acesso não autorizado.');
+    }
+    var jogador = resolverJogador_(ss, req, true);
+    if (!jogador || !jogadorAtivo_(jogador)) {
+      // Só quem tem a chave de serviço vê isto (o bot orienta ao pré-registro).
+      throw erro_('JOGADOR_NAO_ENCONTRADO', 'Jogador não cadastrado ou inativo.');
+    }
+    garantirIdJogador_(ss, jogador);
+    conferirLimiteCodigos_(ss, jogador);
+
+    var expiraEm;
+    if (req.codigo) {
+      expiraEm = emitirCodigo_(ss, jogador, String(req.codigo).trim());
+    } else if (req.hashCodigo && req.salt) {
+      if (!/^[0-9a-f]{64}$/i.test(String(req.hashCodigo))) {
+        throw erro_('VALOR_INVALIDO', 'hashCodigo deve ser SHA-256 em hex.');
+      }
+      var agora = new Date();
+      expiraEm = req.expiraEm ? data_(req.expiraEm) : new Date(agora.getTime() + CODIGO_VALIDADE_MIN * 60000);
+      var teto = new Date(agora.getTime() + 30 * 60000);
+      if (expiraEm > teto) expiraEm = teto;
+      if (expiraEm <= agora) throw erro_('VALOR_INVALIDO', 'expiraEm já passou.');
+      invalidarCodigosAnteriores_(ss, jogador.idJogador);
+      anexarLinha_(ss.getSheetByName('CodigosLogin'), {
+        IdJogador: jogador.idJogador, HashCodigo: String(req.hashCodigo).toLowerCase(),
+        Salt: String(req.salt), CriadoEm: agora, ExpiraEm: expiraEm,
+        Tentativas: 0, UsadoEm: ''
+      });
+    } else {
+      throw erro_('VALOR_INVALIDO', 'Informe codigo (modo A) ou hashCodigo+salt (modo B).');
+    }
+    auditar_(ss, 'servico', 'servico.codigoLogin', jogador.idJogador, jogador.nick);
+    return { idJogador: jogador.idJogador, expiraEm: iso_(expiraEm) };
+  });
+}
+
+function conferirLimiteCodigos_(ss, jogador) {
+  var agora = new Date();
+  var hoje = Utilities.formatDate(agora, FUSO, 'yyyy-MM-dd');
+  var codigos = lerTabela_(ss.getSheetByName('CodigosLogin')).filter(function (r) {
+    return r.IdJogador === jogador.idJogador;
+  });
+  var ultimo = codigos.sort(function (a, b) {
+    return data_(b.CriadoEm) - data_(a.CriadoEm);
+  })[0];
+  if (ultimo && agora - data_(ultimo.CriadoEm) < CODIGO_INTERVALO_SEG * 1000) {
+    throw erro_('AGUARDE', 'Aguarde um minuto para pedir outro código.');
+  }
+  var deHoje = codigos.filter(function (r) {
+    return Utilities.formatDate(data_(r.CriadoEm), FUSO, 'yyyy-MM-dd') === hoje;
+  }).length;
+  if (deHoje >= CODIGO_MAX_POR_DIA) {
+    throw erro_('LIMITE_ATINGIDO', 'Limite de códigos de hoje atingido.');
+  }
+}
+
+/** Grava só o hash; invalida códigos anteriores ainda válidos. */
+function emitirCodigo_(ss, jogador, codigo) {
+  var agora = new Date();
+  var expiraEm = new Date(agora.getTime() + CODIGO_VALIDADE_MIN * 60000);
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  invalidarCodigosAnteriores_(ss, jogador.idJogador);
+  anexarLinha_(ss.getSheetByName('CodigosLogin'), {
+    IdJogador: jogador.idJogador, HashCodigo: hashCodigo_(codigo, salt),
+    Salt: salt, CriadoEm: agora, ExpiraEm: expiraEm, Tentativas: 0, UsadoEm: ''
+  });
+  return expiraEm;
+}
+
+function invalidarCodigosAnteriores_(ss, idJogador) {
+  var folha = ss.getSheetByName('CodigosLogin');
+  var agora = new Date();
+  lerTabela_(folha).forEach(function (r) {
+    if (r.IdJogador === idJogador && !r.UsadoEm && data_(r.ExpiraEm) > agora) {
+      escreverCelula_(folha, r.__linha, 'ExpiraEm', agora);
+    }
+  });
+}
+
+// ======================================================================
+// Reconciliação e limpeza
+// ======================================================================
+
+function servicoReconciliar_(req) {
+  var ss = planilha_();
+  autorizarAdmin_(ss, req);
+  return reconciliar_(ss);
+}
+
+/** Editor: confere ledger x saldo materializado e mostra as divergências. */
+function reconciliarAgora() {
+  var resultado = reconciliar_(planilha_());
+  Logger.log(JSON.stringify(resultado, null, 2));
+  return resultado;
+}
+
+function reconciliar_(ss) {
+  var somas = {};
+  lerTabela_(ss.getSheetByName('Movimentações')).forEach(function (r) {
+    if (!r.IdJogador || MOEDAS.indexOf(r.Moeda) < 0) return;
+    var chave = r.IdJogador + '|' + r.Moeda;
+    somas[chave] = (somas[chave] || 0) + Number(r.Valor || 0);
+  });
+  var divergencias = [];
+  lerJogadores_(ss).forEach(function (jogador) {
+    if (!jogador.idJogador) return;
+    MOEDAS.forEach(function (moeda) {
+      var ledger = somas[jogador.idJogador + '|' + moeda] || 0;
+      if (ledger !== jogador.saldos[moeda]) {
+        divergencias.push({
+          idJogador: jogador.idJogador, nick: jogador.nick, moeda: moeda,
+          saldoPlanilha: jogador.saldos[moeda], somaLedger: ledger,
+          diferenca: jogador.saldos[moeda] - ledger
+        });
+      }
+    });
+  });
+  // Nunca corrige sozinho: divergência é para o Roger decidir (desenho 7.4).
+  auditar_(ss, 'sistema', 'reconciliar', '',
+    divergencias.length ? divergencias.length + ' divergência(s)' : 'sem divergências');
+  return { divergencias: divergencias };
+}
+
+/** Gatilho diário: apaga códigos/sessões vencidos há mais de 7 dias. */
+function limpezaDiaria() {
+  return comLock_(function () {
+    var ss = planilha_();
+    var corte = new Date(Date.now() - 7 * 86400000);
+    var apagadas = 0;
+    ['CodigosLogin', 'Sessoes'].forEach(function (nome) {
+      var folha = ss.getSheetByName(nome);
+      lerTabela_(folha)
+        .filter(function (r) { return data_(r.ExpiraEm) < corte; })
+        .sort(function (a, b) { return b.__linha - a.__linha; })
+        .forEach(function (r) { folha.deleteRow(r.__linha); apagadas++; });
+    });
+    Logger.log('Limpeza: ' + apagadas + ' linha(s) vencida(s) apagada(s).');
+    return apagadas;
+  });
+}
+
+// ======================================================================
+// Núcleo: planilha, jogadores, ledger
+// ======================================================================
+
+function planilha_() {
+  return SpreadsheetApp.openById(PLANILHA_ID);
+}
+
+function comLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_ESPERA_MS)) {
+    throw erro_('OCUPADO', 'Muita gente usando agora. Tente de novo em instantes.');
+  }
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function cabecalhos_(folha) {
+  if (folha.getLastColumn() < 1) return [];
+  return folha.getRange(1, 1, 1, folha.getLastColumn()).getValues()[0]
+    .map(function (c) { return String(c || '').trim(); })
+    .filter(function (c) { return c !== ''; });
+}
+
+/** Lê a aba como objetos por nome de coluna; __linha = linha na planilha. */
+function lerTabela_(folha) {
+  var cabecalhos = cabecalhos_(folha);
+  if (!cabecalhos.length || folha.getLastRow() < 2) return [];
+  var valores = folha.getRange(2, 1, folha.getLastRow() - 1, cabecalhos.length).getValues();
+  var linhas = [];
+  valores.forEach(function (linha, i) {
+    if (linha.every(function (c) { return c === '' || c == null; })) return;
+    var obj = { __linha: i + 2 };
+    cabecalhos.forEach(function (c, j) { obj[c] = linha[j]; });
+    linhas.push(obj);
+  });
+  return linhas;
+}
+
+function anexarLinha_(folha, objPorColuna) {
+  var cabecalhos = cabecalhos_(folha);
+  folha.appendRow(cabecalhos.map(function (c) {
+    return objPorColuna[c] == null ? '' : objPorColuna[c];
+  }));
+}
+
+function escreverCelula_(folha, linha, coluna, valor) {
+  var indice = cabecalhos_(folha).indexOf(coluna);
+  if (indice < 0) throw new Error('Coluna ausente: ' + coluna + ' (rode setup())');
+  folha.getRange(linha, indice + 1).setValue(valor);
+}
+
+function lerJogadores_(ss) {
+  return lerTabela_(ss.getSheetByName('Jogadores'))
+    .filter(function (r) { return String(r.Nick || '').trim() !== ''; })
+    .map(function (r) {
+      var saldos = {};
+      MOEDAS.forEach(function (m) { saldos[m] = inteiro_(r[COLUNA_SALDO[m]]); });
+      return {
+        linha: r.__linha,
+        idJogador: String(r.IdJogador || '').trim(),
+        nick: String(r.Nick || '').trim(),
+        nickNormalizado: String(r.NickNormalizado || '').trim() || normalizar_(r.Nick),
+        whatsapp: digitos_(r.WhatsApp),
+        cla: String(r['Clã'] || '').trim(),
+        patente: String(r.Patente || '').trim(),
+        papel: String(r.Papel || 'jogador').trim().toLowerCase(),
+        status: String(r.Status || '').trim().toLowerCase(),
+        fotoUrl: String(r.FotoUrl || '').trim(),
+        saldos: saldos,
+        criadoEm: r.CriadoEm || null,
+        ultimoLoginEm: r.UltimoLoginEm || null,
+        atualizadoEm: r['Atualizado em'] || null,
+        bruto: r
+      };
+    });
+}
+
+function jogadorAtivo_(jogador) {
+  return jogador.status === '' || jogador.status === 'ativo';
+}
+
+function buscarPorNick_(ss, nick) {
+  var alvo = normalizar_(nick);
+  return lerJogadores_(ss).filter(function (j) {
+    return j.nickNormalizado === alvo;
+  })[0] || null;
+}
+
+function buscarPorId_(ss, idJogador) {
+  return lerJogadores_(ss).filter(function (j) {
+    return j.idJogador === String(idJogador || '');
+  })[0] || null;
+}
+
+function buscarPorWhatsapp_(ss, whatsapp) {
+  var alvo = digitos_(whatsapp);
+  if (alvo.length < 10) return null;
+  return lerJogadores_(ss).filter(function (j) {
+    if (!j.whatsapp) return false;
+    if (j.whatsapp === alvo) return true;
+    // Tolera cadastro sem código do país (e vice-versa).
+    var menor = j.whatsapp.length < alvo.length ? j.whatsapp : alvo;
+    var maior = j.whatsapp.length < alvo.length ? alvo : j.whatsapp;
+    return menor.length >= 10 && maior.slice(-menor.length) === menor;
+  })[0] || null;
+}
+
+/** Admin/serviço identificam o jogador por idJogador, whatsapp ou nick. */
+function resolverJogador_(ss, req, permitirNulo) {
+  var jogador = null;
+  if (req.idJogador) jogador = buscarPorId_(ss, req.idJogador);
+  else if (req.whatsapp) jogador = buscarPorWhatsapp_(ss, req.whatsapp);
+  else if (req.nick) jogador = buscarPorNick_(ss, req.nick);
+  if (!jogador && !permitirNulo) {
+    throw erro_('JOGADOR_NAO_ENCONTRADO', 'Jogador não encontrado.');
+  }
+  return jogador;
+}
+
+function proximoNumeroId_(jogadores) {
+  var maior = 0;
+  jogadores.forEach(function (j) {
+    var m = /^J(\d+)$/.exec(j.idJogador || '');
+    if (m) maior = Math.max(maior, parseInt(m[1], 10));
+  });
+  return maior + 1;
+}
+
+function garantirIdJogador_(ss, jogador) {
+  if (jogador.idJogador) return jogador.idJogador;
+  jogador.idJogador = 'J' + ('0000' + proximoNumeroId_(lerJogadores_(ss))).slice(-4);
+  escreverCelula_(ss.getSheetByName('Jogadores'), jogador.linha,
+    'IdJogador', jogador.idJogador);
+  return jogador.idJogador;
+}
+
+/**
+ * Único caminho para mudar saldo: lançamento no ledger + saldo materializado.
+ * Quem chama já deve estar dentro do lock.
+ */
+function lancar_(ss, jogador, moeda, valor, tipo, motivo, referencia, origem, chave) {
+  var saldoApos = jogador.saldos[moeda] + valor;
+  var idMovimentacao = novoId_('M');
+  anexarLinha_(ss.getSheetByName('Movimentações'), {
+    IdMovimentacao: idMovimentacao, DataHora: new Date(),
+    IdJogador: jogador.idJogador, Nick: jogador.nick, Moeda: moeda,
+    Valor: valor, SaldoApos: saldoApos, Tipo: tipo, Motivo: motivo,
+    Referencia: referencia || '', Origem: origem, ChaveIdempotencia: chave || ''
+  });
+  jogador.saldos[moeda] = saldoApos;
+  var folha = ss.getSheetByName('Jogadores');
+  escreverCelula_(folha, jogador.linha, COLUNA_SALDO[moeda], saldoApos);
+  escreverCelula_(folha, jogador.linha, 'Atualizado em', new Date());
+  return { idMovimentacao: idMovimentacao, saldoApos: saldoApos };
+}
+
+function lancamentoPorChave_(ss, chave) {
+  return lerTabela_(ss.getSheetByName('Movimentações')).filter(function (r) {
+    return r.ChaveIdempotencia === chave;
+  })[0] || null;
+}
+
+function auditar_(ss, ator, acao, alvo, detalhe) {
+  try {
+    anexarLinha_(ss.getSheetByName('Auditoria'), {
+      DataHora: new Date(), Ator: ator, Acao: acao, Alvo: alvo || '',
+      Detalhe: String(detalhe || '').slice(0, 300)
+    });
+  } catch (e) { /* auditoria nunca derruba a operação principal */ }
+}
+
+// ======================================================================
+// Utilidades
+// ======================================================================
+
+function segredo_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+}
+
+function codigoAleatorio_() {
+  var n = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 1000000;
+  return ('00000' + n).slice(-6);
+}
+
+function novoId_(prefixo) {
+  return prefixo + Utilities.formatDate(new Date(), FUSO, 'yyyyMMdd-HHmmss') +
+    '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase();
+}
+
+function pepper_() {
+  var pepper = PropertiesService.getScriptProperties().getProperty('PEPPER');
+  if (!pepper) throw new Error('PEPPER ausente nas Script Properties (rode setup())');
+  return pepper;
+}
+
+function sha256Hex_(texto) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto,
+    Utilities.Charset.UTF_8).map(function (b) {
+      return ('0' + (b & 0xff).toString(16)).slice(-2);
+    }).join('');
+}
+
+function hashCodigo_(codigo, salt) {
+  return sha256Hex_(salt + ':' + codigo + ':' + pepper_());
+}
+
+function hashToken_(token) {
+  return sha256Hex_(token + ':' + pepper_());
+}
+
+function chaveServicoValida_(chave) {
+  var esperada = PropertiesService.getScriptProperties().getProperty('CHAVE_SERVICO');
+  return !!esperada && !!chave && igualConstante_(String(chave), esperada);
+}
+
+/** Comparação em tempo constante (não vaza por timing onde diferiu). */
+function igualConstante_(a, b) {
+  a = String(a); b = String(b);
+  var diferenca = a.length ^ b.length;
+  var tamanho = Math.max(a.length, b.length);
+  for (var i = 0; i < tamanho; i++) {
+    diferenca |= (a.charCodeAt(i % Math.max(a.length, 1)) || 0) ^
+      (b.charCodeAt(i % Math.max(b.length, 1)) || 0);
+  }
+  return diferenca === 0;
+}
+
+function chaveObrigatoria_(req) {
+  var chave = String(req.chaveIdempotencia || '').trim();
+  if (chave.length < 8 || chave.length > 120) {
+    throw erro_('VALOR_INVALIDO',
+      'chaveIdempotencia obrigatória (UUID da intenção de compra/operação).');
+  }
+  return chave;
+}
+
+function moedaValida_(moeda) {
+  var m = normalizar_(moeda).replace(/\s/g, '');
+  if (m === 'trofeus' || m === 'vale') m = 'trofeus';
+  if (MOEDAS.indexOf(m) < 0) {
+    throw erro_('VALOR_INVALIDO', 'Moeda desconhecida: ' + moeda);
+  }
+  return m;
+}
+
+function patenteSuficiente_(patenteJogador, patenteMinima) {
+  var atual = ORDEM_PATENTE[normalizar_(patenteJogador).replace(/[^a-z ]/g, '').trim()];
+  var minima = ORDEM_PATENTE[normalizar_(patenteMinima).replace(/[^a-z ]/g, '').trim()];
+  if (minima == null) return normalizar_(patenteJogador) === normalizar_(patenteMinima);
+  return atual != null && atual >= minima;
+}
+
+function ativoSim_(valor) {
+  return ['sim', 'true', '1', 'ativo'].indexOf(String(valor || '').trim().toLowerCase()) >= 0;
+}
+
+/** Minúsculas, sem acento, espaços aparados/colapsados. */
+function normalizar_(texto) {
+  return String(texto || '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+function digitos_(valor) {
+  return String(valor || '').replace(/\D/g, '');
+}
+
+function inteiro_(valor) {
+  var n = Math.floor(Number(valor));
+  return isFinite(n) ? n : 0;
+}
+
+function data_(valor) {
+  if (valor instanceof Date) return valor;
+  var d = new Date(valor);
+  return isNaN(d.getTime()) ? new Date(0) : d;
+}
+
+function iso_(valor) {
+  if (!valor) return null;
+  var d = data_(valor);
+  return d.getTime() === 0 ? null : d.toISOString();
+}
+
+// ======================================================================
+// PARTE 2 — INSCRIÇÕES (inscricoes-site/Code.gs, nomes prefixados)
+// ======================================================================
+
+const PLANILHA_INSCRICOES_ID = '1IsMv0Noz4qz2kTRhgjOQMNqeagmS6z-eK1P1R3skHnU';
+const CLAS_INSCRICAO = ['Hyuuga','Uchiha','Senju','Uzumaki'];
+const LIMITE_POR_CLA = 20;
+
+
+function doPostInscricoes_(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (data.action === 'login') return loginInscricao_(data);
+    if (data.action === 'estado.obter') return estadoInscricao_(data, false);
+    if (data.action === 'estado.salvar') return estadoInscricao_(data, true);
+    const nome = limparTexto_(data.nome);
+    const whatsapp = soDigitos_(data.whatsapp);
+    const instagram = limparTexto_(data.instagram).replace(/^@/,'');
+    const cla = limparTexto_(data.cla);
+    const jaJogou = limparTexto_(data.jaJogou);
+    const interesseCargo = limparTexto_(data.interesseCargo);
+    if (!nome || whatsapp.length < 10 || !CLAS_INSCRICAO.includes(cla)) {
+      return json_({ok:false, erro:'Confira nome, WhatsApp e clã.'});
+    }
+    const ss = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID);
+    const inscritos = ss.getSheetByName('Inscritos');
+    const espera = ss.getSheetByName('Lista de espera');
+    const existing = buscarInscritoPorWhatsapp_(inscritos, whatsapp) || buscarInscritoPorWhatsapp_(espera, whatsapp);
+    if (existing) return json_({ok:false, duplicado:true, erro:'Este WhatsApp já possui pré-registro.', codigo:existing.codigo, cla:existing.cla, status:existing.status});
+
+    const counts = contagemInscritos_(inscritos);
+    if (counts[cla] >= LIMITE_POR_CLA) return json_({ok:false, lotado:true, erro:'Este clã está lotado.', membros:counts, vagas:vagasRestantes_(), limite:LIMITE_POR_CLA});
+    const claGarantido = cla;
+
+    const codigo = 'SL-' + Utilities.getUuid().slice(0,8).toUpperCase();
+    const row = [new Date(), codigo, nome, whatsapp, instagram, claGarantido, interesseCargo, jaJogou, 'Vaga garantida', 'Site', '', hashLoginInscricao_(nome, claGarantido, codigo)];
+    inscritos.appendRow(row);
+    return json_({ok:true, codigo:codigo, cla:claGarantido || cla, status:'Vaga garantida', membros:contagemInscritos_(inscritos), vagas:vagasRestantes_(), limite:LIMITE_POR_CLA});
+  } catch (err) {
+    return json_({ok:false, erro:'Não foi possível concluir agora. Tente novamente.'});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function contagemInscritos_(sheet) {
+  const values = sheet.getLastRow() > 1 ? sheet.getRange(2,6,sheet.getLastRow()-1,1).getValues().flat() : [];
+  const out = {}; CLAS_INSCRICAO.forEach(c => out[c] = values.filter(v => v === c).length); return out;
+}
+function vagasRestantes_() {
+  const sheet = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+  const counts = contagemInscritos_(sheet); const out = {}; CLAS_INSCRICAO.forEach(c => out[c] = Math.max(LIMITE_POR_CLA-counts[c],0)); return out;
+}
+function buscarInscritoPorWhatsapp_(sheet, whatsapp) {
+  if (sheet.getLastRow() < 2) return null;
+  const rows = sheet.getRange(2,1,sheet.getLastRow()-1,9).getValues();
+  const found = rows.find(r => soDigitos_(r[3]) === whatsapp);
+  return found ? {codigo:found[1], cla:found[5], status:found[8]} : null;
+}
+function limparTexto_(v) { return String(v || '').trim().slice(0,120); }
+function soDigitos_(v) { return String(v || '').replace(/\D/g,''); }
+
+function normalizarInscricao_(v){return String(v||'').trim().toLowerCase().replace(/\s+/g,' ');}
+function hashLoginInscricao_(nick, cla, codigo){
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    normalizarInscricao_(nick)+'|'+normalizarInscricao_(cla)+'|'+String(codigo||'').trim().toUpperCase(), Utilities.Charset.UTF_8);
+  return bytes.map(b => ('0'+(b & 0xff).toString(16)).slice(-2)).join('');
+}
+function loginInscricao_(data){
+  const nick = limparTexto_(data.nick), cla = limparTexto_(data.cla), codigo = limparTexto_(data.codigo).toUpperCase();
+  if (!nick || !codigo) return json_({ok:false, erro:'Nick ou código inválido.'});
+  const sheet = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+  if (sheet.getLastRow() < 2) return json_({ok:false, erro:'Nick ou código inválido.'});
+  const rows = sheet.getRange(2,1,sheet.getLastRow()-1,12).getValues();
+  for (const r of rows){
+    if (normalizarInscricao_(r[2]) !== normalizarInscricao_(nick)) continue;
+    if (cla && normalizarInscricao_(r[5]) !== normalizarInscricao_(cla)) continue;
+    const hash = r[11] || hashLoginInscricao_(r[2], r[5], r[1]); // antigos: hash derivado do código da planilha
+    if (hash === hashLoginInscricao_(r[2], r[5], codigo))
+      return json_({ok:true, nick:r[2], cla:r[5], status:r[8]});
+  }
+  return json_({ok:false, erro:'Nick ou código inválido.'});
+}
+
+/* Estado do jogador (saldo/coleção) sincronizado do site — coluna M (13).
+   Só lê/grava com nick+código válidos do próprio cadastro. */
+function estadoInscricao_(data, salvar){
+  const nick = limparTexto_(data.nick), codigo = limparTexto_(data.codigo).toUpperCase();
+  if (!nick || !codigo) return json_({ok:false, erro:'Nick ou código inválido.'});
+  const sheet = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+  if (sheet.getLastRow() < 2) return json_({ok:false, erro:'Nick ou código inválido.'});
+  const rows = sheet.getRange(2,1,sheet.getLastRow()-1,13).getValues();
+  for (let i = 0; i < rows.length; i++){
+    const r = rows[i];
+    if (normalizarInscricao_(r[2]) !== normalizarInscricao_(nick)) continue;
+    const hash = r[11] || hashLoginInscricao_(r[2], r[5], r[1]);
+    if (hash !== hashLoginInscricao_(r[2], r[5], codigo)) continue;
+    if (salvar){
+      const txt = JSON.stringify(data.estado || {});
+      if (txt.length > 45000) return json_({ok:false, erro:'Estado grande demais.'});
+      sheet.getRange(i+2, 13).setValue(txt);
+      return json_({ok:true, salvo:true});
+    }
+    let estado = null;
+    try { estado = r[12] ? JSON.parse(r[12]) : null; } catch (e) { estado = null; }
+    return json_({ok:true, estado:estado});
+  }
+  return json_({ok:false, erro:'Nick ou código inválido.'});
+}
