@@ -799,7 +799,7 @@ ShinobiAPI.login(nick,codigo).then(function(){enter();return ShinobiAPI.loadAll(
 .then(function(){btn.disabled=false;btn.textContent='Entrar na Vila ⚔️'});
 return}
 
-var SL_STATIC={'oleleu.b|hyuuga':'41f92343cfb870eabc35ad99dde650fd283315485169c4d4cf34c872615e5ef6','roger|hyuuga':'750c28ac42ebf4b84eb1e8f316db6d191bb221008bc2938c03bd163b1c525903'};
+var SL_STATIC={'oleleu.b|hyuuga':'41f92343cfb870eabc35ad99dde650fd283315485169c4d4cf34c872615e5ef6','roger hyuuga|hyuuga':'38e534c5b02d31a2cb3a8bf9bf3a993d268ee387cf948a8aa89a38a06a904465','roger|hyuuga':'750c28ac42ebf4b84eb1e8f316db6d191bb221008bc2938c03bd163b1c525903'};
 function slNorm(s){return String(s||'').trim().toLowerCase().replace(/\s+/g,' ')}
 async function slHash(nick,clan,code){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(slNorm(nick)+'|'+slNorm(clan)+'|'+String(code||'').trim().toUpperCase()));return [...new Uint8Array(b)].map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
 async function slCheck(nick,clan,code){
@@ -815,7 +815,7 @@ async function slCheck(nick,clan,code){
 (async function(){
  var nick=document.getElementById('nick').value.trim(),code=document.getElementById('code').value.trim();
  var h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)))].map(function(x){return x.toString(16).padStart(2,'0')}).join('');
- if(slNorm(nick)=='roger hyuuga'&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){document.getElementById('nick').value='Roger Hyuuga';enter();return}
+ if((slNorm(nick)=='roger hyuuga'||slNorm(nick)=='roger')&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){document.getElementById('nick').value='Roger Hyuuga';enter();return}
  var ok=await slCheck(nick,'',code);
  if(ok){document.getElementById('nick').value=ok.nick;try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify(ok))}catch(e){}enter()}else{document.getElementById('loginErr').style.display='block'}
 })()}
