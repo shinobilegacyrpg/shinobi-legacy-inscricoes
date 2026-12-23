@@ -334,6 +334,7 @@ details.future .grid{margin-top:10px}
 details.future .tile{padding:14px 10px}
 .collection:empty:after{content:"Nenhum card ainda 🍃";color:#b9b3a4;font-size:13px;padding:10px 2px}
 #loginBtn[disabled],#cartbar .btn[disabled],.bankrow .btn[disabled]{opacity:.55;pointer-events:none}
+.item.owned{opacity:.75}.item.owned .btn,.item.incart .btn{opacity:.65;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.home-shortcuts button{transition:none}}
 </style><style>.shopcats{display:grid;gap:12px}.shopcat{background:rgba(20,20,30,.88);border:1px solid rgba(255,214,10,.25);border-radius:18px;padding:6px 14px 14px}.shopcat summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 2px;font-weight:800;font-size:17px;list-style:none}.shopcat summary::-webkit-details-marker{display:none}.shopcat summary small{color:#ffd60a;font-size:13px;white-space:nowrap}.shopcat .shop{margin-top:6px}</style></head><body>
 <div id="bg"></div><div id="veil"></div>
@@ -623,22 +624,32 @@ function applyPerfil(d){
 var CAT_MAP={ryos:'ryos',kessho:'kessho',trofeus:'trofeus',vale:'trofeus',
   especiais:'especiais',especial:'especiais',missao:'missao',missoes:'missao',vila:'vila',cla:'cla'};
 function applyColecao(d){
-  var lista=Array.isArray(d)?d:(pick(d,['colecao','itens','cards','registros'])||[]);
+  var lista=Array.isArray(d)?d:pick(d,['colecao','itens','cards','registros']);
+  if(!Array.isArray(lista))return; /* resumo {total,porCategoria} nao apaga a colecao */
   document.querySelectorAll('.collection').forEach(function(c){c.textContent=''});
   var fallback='';try{fallback=KUNAI_IMG}catch(e){}
+  var owned=new Set(),vistos=new Set();
   lista.forEach(function(item){
     if(!item)return;
+    var idItem=pick(item,['idItem','IdItem']);
+    if(idItem)owned.add(String(idItem));
+    var chave=idItem?String(idItem):String(pick(item,['nome','Nome'])||'');
+    if(vistos.has(chave))return; /* item unico: 1 card no perfil, sem repetido */
+    vistos.add(chave);
     var catRaw=String(pick(item,['categoriaColecao','categoria','loja','CategoriaColecao'])||'especiais')
       .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     var cat=CAT_MAP[catRaw]||'especiais';
     var box=document.querySelector('[data-cat="'+cat+'"]');if(!box)return;
     var nome=pick(item,['nome','Nome','idItem','IdItem'])||'Card';
-    var qtd=Math.max(1,Math.floor(num(pick(item,['quantidade','Quantidade','qtd']))||1));
     var imgUrl=pick(item,['imagemUrl','ImagemUrl','imagem','fotoUrl']);
-    for(var i=0;i<qtd;i++){var img=document.createElement('img');
-      img.src=(imgUrl&&/^https?:\/\//.test(imgUrl))?imgUrl:fallback;
-      img.alt=nome;img.title=nome+(qtd>1?' ×'+qtd:'');box.appendChild(img);}
+    var img=document.createElement('img');
+    img.src=(imgUrl&&/^https?:\/\//.test(imgUrl))?imgUrl:fallback;
+    img.alt=nome;img.title=nome+' — obtido';
+    if(idItem)img.dataset.idItem=String(idItem);
+    box.appendChild(img);
   });
+  window.__ownedItems=owned;
+  if(window.refreshShopOwned)refreshShopOwned();
   if(window.updateCardCounts)updateCardCounts();
 }
 function applyExtrato(d){
@@ -686,13 +697,19 @@ function slug(txt){return String(txt).toLowerCase().normalize('NFD').replace(/[\
   .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}
 function checkout(){
   if(!window.cart||!cart.length)return Promise.resolve();
-  var byId={},itens=[];
-  cart.forEach(function(i){
+  var owned=window.__ownedItems||new Set();
+  var vistos={},itens=[],removidos=0;
+  cart.slice().forEach(function(i){
     var prefix=i.cur==='trofeus'?'vale':i.cur;
     var idItem=i.idItem||(prefix+'-'+slug(i.name));
-    if(!byId[idItem]){byId[idItem]={idItem:idItem,qtd:0};itens.push(byId[idItem])}
-    byId[idItem].qtd++;
+    if(owned.has(idItem)){removidos++;return} /* item unico: ja obtido nao compra de novo */
+    if(vistos[idItem])return; /* carrinho sem repetido, sem quantidade 2x */
+    vistos[idItem]=true;itens.push({idItem:idItem,qtd:1});
   });
+  if(removidos){cart=cart.filter(function(i){return !owned.has(i.idItem)});
+    if(window.updateCart)updateCart();if(window.refreshShopOwned)refreshShopOwned();
+    toast('Item já obtido saiu do carrinho: item é único por jogador.',true);
+    if(!itens.length)return Promise.resolve();}
   var fingerprint=JSON.stringify(itens);
   if(!pendingCompra||pendingCompra.fingerprint!==fingerprint){
     pendingCompra={chave:uid(),fingerprint:fingerprint};
@@ -704,7 +721,9 @@ function checkout(){
   .then(function(d){
     pendingCompra=null;
     try{sessionStorage.removeItem('shinobiPendingCompra')}catch(e){}
-    var n=cart.length;cart.length=0;
+    var n=itens.length;window.__ownedItems=window.__ownedItems||new Set();
+    itens.forEach(function(i){window.__ownedItems.add(i.idItem)});
+    cart.length=0;if(window.refreshShopOwned)refreshShopOwned();
     if(window.updateCart)updateCart();
     applySaldo(d);
     toast('Compra aprovada! '+n+' card(s) enviado(s) para o seu perfil 🥷');
@@ -781,22 +800,38 @@ for(let cur in CATALOG){let box=document.getElementById('shop-'+cur);box.classNa
   det.innerHTML=`<summary><span>${g.emoji} ${g.cat}</span><small>${g.items.length} itens · ${sym[cur]} ${prices.length===1?prices[0]+' cada':Math.min(...prices)+'–'+Math.max(...prices)}</small></summary>`;
   let grid=document.createElement('div');grid.className='shop';
   g.items.forEach(it=>{
-   let el=document.createElement('div');el.className='item';
+   let el=document.createElement('div');el.className='item';el.dataset.idItem=it.id;
    el.innerHTML=`<img src="${KUNAI_IMG}" alt="${it.name}" loading="lazy"><h4>${it.name}</h4><p class="small">${g.cat}</p><p class="price">${sym[cur]} ${it.price}</p>`;
-   let b=document.createElement('button');b.className='btn';b.textContent='Adicionar';
-   b.onclick=()=>{cart.push({name:it.name,cat:g.cat,cur,price:it.price,idItem:it.id});updateCart()};
+   let b=document.createElement('button');b.className='btn';b.textContent='Adicionar';b.dataset.idItem=it.id;
+   b.onclick=()=>addToCart({name:it.name,cat:g.cat,cur,price:it.price,idItem:it.id});
    el.appendChild(b);grid.appendChild(el);
   });
   det.appendChild(grid);box.appendChild(det);
  });
 }
+window.__ownedItems=window.__ownedItems||new Set();
+function addToCart(i){
+ if(window.__ownedItems.has(i.idItem)){let m='Você já tem '+i.name+' no seu perfil de cards. Item é único por jogador.';if(window.fxToast)fxToast(m,true);else alert(m);return}
+ if(cart.some(x=>x.idItem===i.idItem)){let m=i.name+' já está no carrinho. Item é único: sem quantidade 2x.';if(window.fxToast)fxToast(m,true);else alert(m);return}
+ cart.push(i);updateCart();refreshShopOwned()}
+function refreshShopOwned(){
+ document.querySelectorAll('.item[data-id-item]').forEach(function(el){
+  let id=el.dataset.idItem,b=el.querySelector('.btn');if(!b)return;
+  let owned=window.__ownedItems.has(id),incart=cart.some(x=>x.idItem===id);
+  el.classList.toggle('owned',owned);el.classList.toggle('incart',!owned&&incart);
+  b.disabled=owned||incart;
+  b.textContent=owned?'✓ Obtido':(incart?'No carrinho':'Adicionar');});}
+window.refreshShopOwned=refreshShopOwned;
 function updateCart(){let bar=document.getElementById('cartbar');bar.classList.toggle('show',cart.length>0);
 document.getElementById('cartInfo').textContent=cart.length?`🛒 ${cart.length} item(ns): `+cart.map(i=>sym[i.cur]+i.price).join(' + '):'🛒 Carrinho vazio'}
-function checkout(){if(window.ShinobiAPI&&ShinobiAPI.enabled())return ShinobiAPI.checkout();if(!cart.length)return;let totals={};cart.forEach(i=>totals[i.cur]=(totals[i.cur]||0)+i.price);
+function checkout(){if(window.ShinobiAPI&&ShinobiAPI.enabled())return ShinobiAPI.checkout();if(!cart.length)return;
+cart=cart.filter((i,ix)=>!window.__ownedItems.has(i.idItem)&&cart.findIndex(x=>x.idItem===i.idItem)===ix);
+if(!cart.length){updateCart();refreshShopOwned();return alert('Esses itens você já tem no perfil de cards. Item é único por jogador.')}
+let totals={};cart.forEach(i=>totals[i.cur]=(totals[i.cur]||0)+i.price);
 for(let cur in totals){if(+document.getElementById(cur).textContent<totals[cur])return alert('Saldo insuficiente em '+cur)}
 for(let cur in totals){let el=document.getElementById(cur);el.textContent=+el.textContent-totals[cur]}
-cart.forEach(i=>{let img=document.createElement('img');img.src=KUNAI_IMG;img.title=i.name;img.alt=i.name;document.querySelector(`[data-cat="${i.cur}"]`).appendChild(img)});
-cart=[];updateCart();syncBalances();alert('Compra aprovada! Cards enviados para o seu perfil.');show('perfil')}
+cart.forEach(i=>{window.__ownedItems.add(i.idItem);let img=document.createElement('img');img.src=KUNAI_IMG;img.title=i.name+' — obtido';img.alt=i.name;img.dataset.idItem=i.idItem;document.querySelector(`[data-cat="${i.cur}"]`).appendChild(img)});
+cart=[];updateCart();refreshShopOwned();syncBalances();alert('Compra aprovada! Cards enviados para o seu perfil.');show('perfil')}
 /* coleção começa vazia: sem card de demonstração; com API, vem de colecao.listar */
 function filterBib(){let q=document.getElementById('bibSearch').value.toLowerCase();document.querySelectorAll('#bibList .book').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(q)?'block':'none')}
 
@@ -941,6 +976,8 @@ if(typeof origShow==="function"){window.show=function(id){
 window.checkout=function(){
  if(window.ShinobiAPI&&ShinobiAPI.enabled())return ShinobiAPI.checkout();
  if(!cart.length)return;
+ cart=cart.filter(function(i,ix){return !window.__ownedItems.has(i.idItem)&&cart.findIndex(function(x){return x.idItem===i.idItem})===ix});
+ if(!cart.length){updateCart();refreshShopOwned();fxToast("Esses itens você já tem no perfil de cards. Item é único por jogador.",true);return;}
  var totals={};cart.forEach(function(i){totals[i.cur]=(totals[i.cur]||0)+i.price;});
  for(var cur in totals){if(+document.getElementById(cur).textContent<totals[cur]){
    SFX.error();var bar=document.getElementById("cartbar");
@@ -948,9 +985,9 @@ window.checkout=function(){
    fxToast("Saldo insuficiente em "+cur+" 😔",true);return;}}
  for(var c2 in totals){var el=document.getElementById(c2);el.textContent=+el.textContent-totals[c2];}
  var cardSrc=(document.querySelector(".collection img")||{}).src||KUNAI_IMG;
- cart.forEach(function(i){var img=document.createElement("img");img.src=cardSrc;img.title=i.name;img.alt=i.name;
+ cart.forEach(function(i){window.__ownedItems.add(i.idItem);var img=document.createElement("img");img.src=cardSrc;img.title=i.name+" — obtido";img.alt=i.name;img.dataset.idItem=i.idItem;
   document.querySelector('[data-cat="'+i.cur+'"]').appendChild(img);});
- var n=cart.length;cart=[];updateCart();syncBalances();
+ var n=cart.length;cart=[];updateCart();refreshShopOwned();syncBalances();
  fxPurchaseSuccess();
  fxToast("Compra aprovada! "+n+" card(s) enviado(s) para o seu perfil 🥷");
  setTimeout(function(){show("perfil");},1050);};
