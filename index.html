@@ -1329,7 +1329,7 @@
                 <li>Recursos extras já no início da jornada</li>
               </ul>
             </div>
-            <p class="next" id="doneNext">Guarde esse código: é ele que você usa, junto do seu nick e clã, para entrar na Área do Ninja. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.</p>
+            <p class="next" id="doneNext">Guarde esse código: é ele que você usa, junto do seu nick, para entrar na Área do Ninja. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.</p>
             <div class="done-ctas">
               <a class="btn btn-insta" href="https://www.instagram.com/shinobilegacyrpg/" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none"></circle></svg>
@@ -2164,7 +2164,7 @@
     window.__slReg={nick:nome,clan:clan.name,codigo:res.codigo||""};
     if(res.codigo&&window.slHash){slHash(nome,clan.name,res.codigo).then(function(h){try{localStorage.setItem("shinobiLegacyLogin",JSON.stringify({nick:nome,clan:clan.name,hash:h}))}catch(e){}})}
     document.getElementById("doneReward").style.display = wait ? "none" : "";
-    var next = "Guarde esse código: é ele que você usa, junto do seu nick e clã, para entrar na Área do Ninja. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.";
+    var next = "Guarde esse código: é ele que você usa, junto do seu nick, para entrar na Área do Ninja. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.";
     if (interesseCargo && interesseCargo !== "Não tenho interesse")
       next += " Seu interesse em <b>" + escapeHtml(interesseCargo.toLowerCase()) + "</b> também foi registrado — a equipe avalia e chama você se for selecionado.";
     document.getElementById("doneNext").innerHTML = next;
@@ -2427,7 +2427,6 @@
    <h3 class="login-title">Área do Ninja</h3>
    
    <label for="lnick">Nick</label><input id="lnick" placeholder="Seu nick no RPG" autocomplete="username">
-   <label>Clã</label><div class="clan-btns"><button type="button" onclick="pickClan(this,'Hyuuga')">☯️ Hyuuga</button><button type="button" onclick="pickClan(this,'Uchiha')">㊗️ Uchiha</button><button type="button" onclick="pickClan(this,'Senju')">♓ Senju</button><button type="button" onclick="pickClan(this,'Uzumaki')">🌀 Uzumaki</button></div>
    <label for="lcode">Código</label><input id="lcode" placeholder="Seu código" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
    <button id="loginGo" onclick="doLogin()">Entrar na Vila ⚔️</button>
    <p class="login-err" id="loginErr">Nick ou código inválido.</p>
@@ -2586,6 +2585,42 @@ document.addEventListener('click',function(e){if(e.target.closest('#loginBtn,#lo
       navigator.serviceWorker.register("sw.js").catch(function(){ /* site segue normal sem SW */ });
     });
   }
+})();
+</script>
+<style>
+#ambientBtn{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:8px;background:rgba(16,16,26,.94);border:1px solid rgba(150,180,255,.45);color:#f5f1e8;border-radius:999px;padding:9px 15px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.55)}
+#ambientBtn.on{border-color:#9ec1ff;box-shadow:0 0 0 3px rgba(120,160,255,.18),0 10px 26px rgba(0,0,0,.55)}
+#ambientBtn.on .amb-ico{animation:ambPulse 2.2s ease-in-out infinite;display:inline-block}
+#ambientBtn .amb-txt{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+#ambientBtn .amb-txt small{font-size:10px;font-weight:700;opacity:.75}
+#ambientBtn .amb-eq{display:none;align-items:flex-end;gap:2px;height:14px}
+#ambientBtn.on .amb-eq{display:flex}
+#ambientBtn .amb-eq i{width:3px;background:#9ec1ff;border-radius:2px;animation:ambEq .7s ease-in-out infinite}
+#ambientBtn .amb-eq i:nth-child(2){animation-delay:.18s}#ambientBtn .amb-eq i:nth-child(3){animation-delay:.36s}
+#ambientBtn:active{transform:scale(.96)}
+@keyframes ambEq{0%,100%{height:5px}50%{height:14px}}
+@keyframes ambPulse{50%{transform:scale(1.22);filter:drop-shadow(0 0 8px #9ec1ff)}}
+@media (prefers-reduced-motion:reduce){#ambientBtn .amb-eq i,#ambientBtn.on .amb-ico{animation:none}}
+</style>
+<button id="ambientBtn" type="button" aria-pressed="false" aria-label="Som ambiente da Vila"><span class="amb-ico">🌙</span><span class="amb-txt"><b>Ambiente</b><small id="ambientState">▶ Ligar</small></span><span class="amb-eq"><i></i><i></i><i></i></span></button>
+<script>
+(function(){"use strict";
+var btn=document.getElementById("ambientBtn"),AC=null,master=null,amb=null;
+function ac(){if(!AC){var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;AC=new C();var comp=AC.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=6;comp.connect(AC.destination);master=AC.createGain();master.gain.value=.9;master.connect(comp);}if(AC.state==="suspended")AC.resume();return AC;}
+function state(t){var e=document.getElementById("ambientState");if(e)e.textContent=t;}
+function start(){var c=ac();if(!c||amb)return;var g=c.createGain();g.gain.value=0;g.connect(master);g.gain.linearRampToValueAtTime(.5,c.currentTime+2.5);
+var chords=[[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7],[164.8,196,246.9]],step=0;
+function pad(){if(!amb)return;var t=c.currentTime;chords[step%chords.length].forEach(function(f){var o=c.createOscillator(),og=c.createGain(),fl=c.createBiquadFilter();o.type="triangle";o.frequency.value=f;fl.type="lowpass";fl.frequency.value=900;og.gain.setValueAtTime(0,t);og.gain.linearRampToValueAtTime(.028,t+2.2);og.gain.linearRampToValueAtTime(0,t+7.5);o.connect(fl);fl.connect(og);og.connect(g);o.start(t);o.stop(t+7.6);});step++;amb.timer=setTimeout(pad,6000);}
+var wlen=c.sampleRate*3,wbuf=c.createBuffer(1,wlen,c.sampleRate),wd=wbuf.getChannelData(0),last=0;
+for(var i=0;i<wlen;i++){var w=Math.random()*2-1;last=(last+.02*w)/1.02;wd[i]=last*3.2;}
+var wind=c.createBufferSource();wind.buffer=wbuf;wind.loop=true;var wf=c.createBiquadFilter();wf.type="lowpass";wf.frequency.value=420;
+var wg=c.createGain();wg.gain.value=.05;var lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=.07;lg.gain.value=.025;
+lfo.connect(lg);lg.connect(wg.gain);wind.connect(wf);wf.connect(wg);wg.connect(g);wind.start();lfo.start();
+amb={gain:g,wind:wind,lfo:lfo,timer:null};pad();btn.classList.add("on");btn.setAttribute("aria-pressed","true");state("⏸ Ligado");
+try{localStorage.setItem("shinobiLegacyAmbient","1");}catch(e){}}
+function stop(){if(!amb)return;var c=AC,a=amb;amb=null;clearTimeout(a.timer);a.gain.gain.cancelScheduledValues(c.currentTime);a.gain.gain.setValueAtTime(a.gain.gain.value,c.currentTime);a.gain.gain.linearRampToValueAtTime(0,c.currentTime+1.2);setTimeout(function(){try{a.wind.stop();a.lfo.stop();a.gain.disconnect();}catch(e){}},1400);btn.classList.remove("on");btn.setAttribute("aria-pressed","false");state("▶ Ligar");try{localStorage.setItem("shinobiLegacyAmbient","0");}catch(e){}}
+btn.addEventListener("click",function(){amb?stop():start();});
+try{if(localStorage.getItem("shinobiLegacyAmbient")==="1"){document.addEventListener("pointerdown",function once(e){if(e.target.closest&&e.target.closest("#ambientBtn"))return;document.removeEventListener("pointerdown",once);if(!amb)start();});}}catch(e){}
 })();
 </script>
 </body>

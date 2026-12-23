@@ -536,7 +536,7 @@ details.future .tile{padding:14px 10px}
 <tr><td>👁️ Kekkei Genkai Nível Máximo</td><td>✴️ Jounnin</td><td>🏆 10</td></tr></table>
 <button class="btn" onclick="show('loja-vale')">Ir para a Loja do Vale 🏆</button></div></section>
 </main></div>
-<button id="ambientBtn" type="button" aria-pressed="false" aria-label="Som ambiente da Vila"><span class="amb-ico">🌙</span><span class="amb-txt"><b>Ambiente</b><small id="ambientState">▶ Ligar</small></span><span class="amb-eq"><i></i><i></i><i></i></span></button>
+
 <div id="radioDock"><button id="radioBtn" onclick="toggleRadio()" aria-label="Rádio Konohagakure"><span class="rd-ico">📻</span><span class="rd-txt"><b>Rádio Konohagakure</b><small id="radioIcon">▶ Tocar</small></span></button></div>
 <div id="cartbar"><span id="cartInfo">🛒 Carrinho vazio</span><button class="btn" onclick="checkout()">Comprar tudo</button></div>
 <nav id="tabbar">
@@ -1039,7 +1039,7 @@ var ambBtn=document.getElementById("ambientBtn");
 if(!ambBtn){ambBtn=document.createElement("button");ambBtn.id="ambientBtn";ambBtn.type="button";
 ambBtn.setAttribute("aria-pressed","false");
 ambBtn.innerHTML='<span class="amb-ico">🌙</span><span class="amb-txt"><b>Ambiente</b><small id="ambientState">▶ Ligar</small></span>';
-document.body.appendChild(ambBtn);}
+ambBtn.style.display="none";document.body.appendChild(ambBtn);}
 function ambState(txt){var e=document.getElementById("ambientState");if(e)e.textContent=txt;}
 var amb=null;
 function startAmbient(){var c=ac();if(!c||amb)return;
@@ -1073,7 +1073,7 @@ function stopAmbient(){if(!amb)return;var c=AC,a=amb;amb=null;clearTimeout(a.tim
  try{localStorage.setItem("shinobiLegacyAmbient","0");}catch(e){}}
 ambBtn.addEventListener("click",function(){if(amb){stopAmbient();fxToast("Ambiente desligado 🌙");}
  else{startAmbient();fxToast("Ambiente da Vila ligado 🌙🍃");}});
-try{if(localStorage.getItem("shinobiLegacyAmbient")==="1"){
+try{if(false&&localStorage.getItem("shinobiLegacyAmbient")==="1"){
  ambState("▶ Ligar");
  document.addEventListener("pointerdown",function once(){document.removeEventListener("pointerdown",once);
   if(!amb)startAmbient();});}}catch(e){}
