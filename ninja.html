@@ -806,7 +806,7 @@ function goBack(){if(PARENT[current])show(PARENT[current])}
 function syncBalances(){['ryos','kessho','trofeus'].forEach(c=>{let v=document.getElementById(c).textContent;document.querySelectorAll('.bal-'+c).forEach(e=>e.textContent=v)})}
 function enter(){let n=document.getElementById('nick').value.trim()||'ninja';try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify({nick:n,clan:((JSON.parse(sessionStorage.getItem('shinobiLegacyAuth')||'{}').clan||'Hyuuga').toLowerCase().replace(/^./,c=>c.toUpperCase()))}))}catch(e){}
 document.getElementById('hello').textContent='Bem-vindo, '+n;let pn=document.getElementById('pname');if(pn)pn.textContent=n;
-document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';syncBalances()}
+document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';syncBalances();if(window.__slLoadEstado)__slLoadEstado(n)}
 function tryEnter(){
 if(window.ShinobiAPI&&ShinobiAPI.enabled()){
 let nick=document.getElementById('nick').value.trim(),codigo=document.getElementById('code').value.trim();
@@ -832,7 +832,7 @@ async function slCheck(nick,clan,code){
 }
 
 (async function(){
- var nick=document.getElementById('nick').value.trim(),code=document.getElementById('code').value.trim();
+ var nick=document.getElementById('nick').value.trim(),code=document.getElementById('code').value.trim();try{sessionStorage.setItem('shinobiLegacyCode',code)}catch(e){}
  var h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)))].map(function(x){return x.toString(16).padStart(2,'0')}).join('');
  if((slNorm(nick)=='roger hyuuga'||slNorm(nick)=='roger')&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){document.getElementById('nick').value='Roger Hyuuga';enter();return}
  var ok=await slCheck(nick,'',code);
@@ -909,7 +909,7 @@ let totals={};cart.forEach(i=>totals[i.cur]=(totals[i.cur]||0)+i.price);
 for(let cur in totals){if(+document.getElementById(cur).textContent<totals[cur]){toggleCartList(true);updateCart();return alert('Saldo insuficiente em '+cur+'. Veja no carrinho qual item retirar.')}}
 for(let cur in totals){let el=document.getElementById(cur);el.textContent=+el.textContent-totals[cur]}
 cart.forEach(i=>{window.__ownedItems.add(i.idItem);let img=document.createElement('img');img.src=KUNAI_IMG;img.title=i.name+' — obtido';img.alt=i.name;img.dataset.idItem=i.idItem;document.querySelector(`[data-cat="${i.cur}"]`).appendChild(img)});
-cart=[];updateCart();refreshShopOwned();syncBalances();alert('Compra aprovada! Cards enviados para o seu perfil.');show('perfil')}
+cart=[];updateCart();refreshShopOwned();syncBalances();if(window.__slSaveEstado)__slSaveEstado();alert('Compra aprovada! Cards enviados para o seu perfil.');show('perfil')}
 /* coleção começa vazia: sem card de demonstração; com API, vem de colecao.listar */
 function filterBib(){let q=document.getElementById('bibSearch').value.toLowerCase();document.querySelectorAll('#bibList .book').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(q)?'block':'none')}
 
@@ -1176,13 +1176,15 @@ function renderExtrato(){
 /* ganchos do cliente da API: saldo/extrato reais entram sem recarregar a página */
 window.__bankSetPoupanca=function(v){poup=+v||0;$('poupancaVal').textContent=poup;renderGrafico()};
 window.__bankSetExtrato=function(lista){extrato=Array.isArray(lista)?lista:[];renderExtrato()};
+window.__bankGetEstado=function(){return{poupanca:poup,cof:{nome:cof.nome,meta:cof.meta,valor:cof.valor},extrato:extrato.slice(0,80)}};
+window.__bankApplyEstado=function(e){if(!e)return;poup=+e.poupanca||0;if(e.cof){cof.nome=e.cof.nome||'';cof.meta=+e.cof.meta||0;cof.valor=+e.cof.valor||0}extrato=Array.isArray(e.extrato)?e.extrato:[];render()};
 function renderCof(){
  if(cof.nome)$('metaNome').value=cof.nome; if(cof.meta)$('metaValor').value=cof.meta;
  var pct=cof.meta?Math.min(100,Math.round(cof.valor/cof.meta*100)):0;
  $('cofrinhoVal').textContent=cof.valor;$('cofrinhoPct').textContent=pct+'%';$('cofrinhoBar').style.width=pct+'%';
  $('cofrinhoInfo').textContent=cof.meta?('Meta: '+cof.nome+' · faltam '+Math.max(0,cof.meta-cof.valor)+' Ryos'):'Guarde Ryos para um objetivo, separado do saldo.';
 }
-function render(){$('poupancaVal').textContent=poup;renderGrafico();renderExtrato();renderCof();save()}
+function render(){$('poupancaVal').textContent=poup;renderGrafico();renderExtrato();renderCof();save();if(window.__slBankChanged)__slBankChanged()}
 window.depQuick=function(v){$('depValor').value=(v=='max'?ryos():v);if(window.SFX)SFX.tap()};
 function poupancaViaApi(acao,v,okMsg){
  var dep=$('depBtn'),res=$('resBtn');
@@ -1296,4 +1298,96 @@ if(orig){window.show=function(id){document.body.dataset.area=TABAREA[id]||'inici
 document.body.dataset.area='inicio';
 })();
 </script>
-<script>(function(){var M={hiruzen:["O Terceiro Hokage guarda este portão, jovem ninja 🍃", "Curiosidade: conheço todos os jutsus da Vila. Quase todos!", "Dica: identifique-se com nick e código para entrar!", "Vontade do Fogo é proteger a próxima geração 🔥", "Dica: código secreto não se compartilha, nem com Hokage!", "Velho sábio, coração jovem. Bem-vindo à Vila!"],danzo:["A raiz sustenta a árvore nas sombras... 🌑", "Curiosidade: comandei a ANBU Raiz por décadas!", "Dica: entrou? Guarde seu código como segredo de Estado!", "Nem todo herói aparece na luz. Lembre disso!", "Dica: nick errado não entra. Confira antes de confirmar!", "Disciplina e silêncio: virtudes de ninja de verdade!"],nick:['Isso, escreva seu nick de ninja ✍️'],code:['Agora o código secreto... não conto pra ninguém 🤫']};var idx={};window.charTalk=function(who){var b=document.getElementById('charBubble');var arr=M[who]||M.hiruzen;idx[who]=((idx[who]||0)+1)%arr.length;if(b)b.textContent=arr[idx[who]];if(window.charSound)charSound(who=='danzo'?170:200);var el=document.querySelector(who=='danzo'?'.lc-right':'.lc-left');if(el){el.classList.remove('talk');void el.offsetWidth;el.classList.add('talk')}if(navigator.vibrate)navigator.vibrate(18)};})();</script><script>(function(){function syncAmb(){var a=document.getElementById('app'),b=document.getElementById('ambientBtn');if(b)b.style.display=(a&&a.style.display!=='none')?'flex':'none';}setInterval(syncAmb,400);syncAmb();})();</script></body></html>
+<script>(function(){var M={hiruzen:["O Terceiro Hokage guarda este portão, jovem ninja 🍃", "Curiosidade: conheço todos os jutsus da Vila. Quase todos!", "Dica: identifique-se com nick e código para entrar!", "Vontade do Fogo é proteger a próxima geração 🔥", "Dica: código secreto não se compartilha, nem com Hokage!", "Velho sábio, coração jovem. Bem-vindo à Vila!"],danzo:["A raiz sustenta a árvore nas sombras... 🌑", "Curiosidade: comandei a ANBU Raiz por décadas!", "Dica: entrou? Guarde seu código como segredo de Estado!", "Nem todo herói aparece na luz. Lembre disso!", "Dica: nick errado não entra. Confira antes de confirmar!", "Disciplina e silêncio: virtudes de ninja de verdade!"],nick:['Isso, escreva seu nick de ninja ✍️'],code:['Agora o código secreto... não conto pra ninguém 🤫']};var idx={};window.charTalk=function(who){var b=document.getElementById('charBubble');var arr=M[who]||M.hiruzen;idx[who]=((idx[who]||0)+1)%arr.length;if(b)b.textContent=arr[idx[who]];if(window.charSound)charSound(who=='danzo'?170:200);var el=document.querySelector(who=='danzo'?'.lc-right':'.lc-left');if(el){el.classList.remove('talk');void el.offsetWidth;el.classList.add('talk')}if(navigator.vibrate)navigator.vibrate(18)};})();</script><script>(function(){function syncAmb(){var a=document.getElementById('app'),b=document.getElementById('ambientBtn');if(b)b.style.display=(a&&a.style.display!=='none')?'flex':'none';}setInterval(syncAmb,400);syncAmb();})();</script>
+<script>
+/* ===== Persistência por jogador: saldo/coleção NÃO resetam ao sair e entrar =====
+   Local (localStorage, chave por nick) + sincronização com a planilha de inscritos
+   (ações estado.obter/estado.salvar no Apps Script; se o servidor ainda não tiver
+   a versão nova, o local continua valendo e nada se perde). */
+(function(){
+"use strict";
+var API='https://script.google.com/macros/s/AKfycbxKNmplzx9OcgcddsQKT_AbdZyMHYDTFzQsyy5HHQ6c7BA4UsSiR7q5IngBqpRwJGxUOg/exec';
+var SEED={'roger':{ryos:5000,kessho:1000,trofeus:100,poupanca:1000},
+'roger hyuuga':{ryos:5000,kessho:1000,trofeus:100,poupanca:1000},
+'raulino b.':{ryos:5000,kessho:1000,trofeus:100,poupanca:0},
+'raulino':{ryos:5000,kessho:1000,trofeus:100,poupanca:0}};
+var atual=null,aplicando=false,timer=null;
+function norm(n){return String(n||'').trim().toLowerCase().replace(/\s+/g,' ')}
+function chave(n){return 'shinobiLegacyEstadoV1:'+norm(n)}
+function lerLocal(n){try{return JSON.parse(localStorage.getItem(chave(n))||'null')}catch(e){return null}}
+function gravarLocal(){if(!atual)return;try{localStorage.setItem(chave(atual.nick),JSON.stringify(atual))}catch(e){}}
+function codigo(){try{return sessionStorage.getItem('shinobiLegacyCode')||''}catch(e){return ''}}
+function coletarDom(){
+  if(!atual)return;
+  ['ryos','kessho','trofeus'].forEach(function(c){
+    var el=document.getElementById(c);if(el)atual[c]=Math.max(0,parseInt(el.textContent,10)||0);});
+  var col=[];
+  document.querySelectorAll('.collection img[data-id-item]').forEach(function(img){
+    var box=img.closest('[data-cat]');
+    col.push({idItem:img.dataset.idItem,name:img.alt||img.dataset.idItem,cur:box?box.dataset.cat:'especiais'});});
+  atual.colecao=col;
+  if(window.__bankGetEstado){var b=__bankGetEstado();atual.poupanca=b.poupanca;atual.cof=b.cof;atual.extrato=b.extrato;}
+  atual.atualizado=Date.now();
+}
+function aplicar(e){
+  aplicando=true;
+  ['ryos','kessho','trofeus'].forEach(function(c){
+    var el=document.getElementById(c);if(el)el.textContent=+e[c]||0;});
+  document.querySelectorAll('.collection').forEach(function(b){b.textContent=''});
+  window.__ownedItems=new Set();
+  (e.colecao||[]).forEach(function(i){
+    if(!i||!i.idItem||window.__ownedItems.has(i.idItem))return;
+    window.__ownedItems.add(i.idItem);
+    var box=document.querySelector('[data-cat="'+(i.cur||'especiais')+'"]')||document.querySelector('[data-cat="especiais"]');
+    if(!box)return;
+    var img=document.createElement('img');
+    try{img.src=KUNAI_IMG}catch(err){}
+    img.alt=i.name||i.idItem;img.title=(i.name||i.idItem)+' — obtido';img.dataset.idItem=i.idItem;
+    box.appendChild(img);});
+  if(window.__bankApplyEstado)__bankApplyEstado(e);
+  if(window.syncBalances)syncBalances();
+  if(window.refreshShopOwned)refreshShopOwned();
+  if(window.updateCardCounts)updateCardCounts();
+  if(window.updateCart)updateCart();
+  aplicando=false;
+}
+function syncPlanilha(salvar){
+  if(!atual||!codigo())return;
+  var body={action:salvar?'estado.salvar':'estado.obter',nick:atual.nick,codigo:codigo().trim().toUpperCase()};
+  if(salvar)body.estado=atual;
+  fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+  .then(function(r){return r.json()}).then(function(res){
+    if(!res||!res.ok)return; /* servidor antigo/sem estado: local segue valendo */
+    if(!salvar&&res.estado&&(res.estado.atualizado||0)>(atual.atualizado||0)){
+      atual=res.estado;atual.nick=atual.nick||body.nick;gravarLocal();aplicar(atual);
+    }else if(!salvar){syncPlanilha(true)}
+  }).catch(function(){});
+}
+window.__slSaveEstado=function(){
+  if(!atual||aplicando)return;
+  coletarDom();gravarLocal();
+  clearTimeout(timer);timer=setTimeout(function(){syncPlanilha(true)},800);
+};
+window.__slBankChanged=function(){if(atual&&!aplicando)window.__slSaveEstado()};
+window.__slLoadEstado=function(nick){
+  if(window.ShinobiAPI&&ShinobiAPI.enabled())return; /* com backend, servidor manda */
+  var salvo=lerLocal(nick);
+  if(salvo&&salvo.nick){atual=salvo}
+  else{
+    var seed=SEED[norm(nick)]||{ryos:0,kessho:0,trofeus:0,poupanca:0};
+    atual={nick:nick,ryos:seed.ryos,kessho:seed.kessho,trofeus:seed.trofeus,
+      poupanca:seed.poupanca,colecao:[],cof:{nome:'',meta:0,valor:0},extrato:[],atualizado:Date.now()};
+    gravarLocal();
+  }
+  aplicar(atual);
+  syncPlanilha(false);
+};
+/* qualquer mudança de saldo/coleção salva na hora, mesmo fora do checkout */
+var obs=new MutationObserver(function(){if(atual&&!aplicando)window.__slSaveEstado()});
+['ryos','kessho','trofeus','poupancaVal'].forEach(function(id){
+  var el=document.getElementById(id);if(el)obs.observe(el,{childList:true,characterData:true,subtree:true});});
+document.querySelectorAll('.collection').forEach(function(b){obs.observe(b,{childList:true})});
+window.addEventListener('beforeunload',function(){if(atual&&!aplicando){coletarDom();gravarLocal()}});
+})();
+</script>
+</body></html>
