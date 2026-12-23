@@ -267,6 +267,14 @@ button,.socialbtn,.clan{position:relative;overflow:hidden}
 #ambientBtn{position:fixed;left:14px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:55;display:flex;align-items:center;gap:8px;background:rgba(16,16,26,.94);border:1px solid rgba(150,180,255,.45);color:#f5f1e8;border-radius:999px;padding:9px 15px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.55)}
 #ambientBtn.on{border-color:#9ec1ff;box-shadow:0 0 0 3px rgba(120,160,255,.18),0 10px 26px rgba(0,0,0,.55)}
 #ambientBtn.on .amb-ico{animation:fxPulseMoon 2.2s ease-in-out infinite;display:inline-block}
+#ambientBtn .amb-txt{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+#ambientBtn .amb-txt small{font-size:10px;font-weight:700;opacity:.75;letter-spacing:.04em}
+#ambientBtn .amb-eq{display:none;align-items:flex-end;gap:2px;height:14px}
+#ambientBtn.on .amb-eq{display:flex}
+#ambientBtn .amb-eq i{width:3px;background:#9ec1ff;border-radius:2px;animation:fxEq .7s ease-in-out infinite}
+#ambientBtn .amb-eq i:nth-child(2){animation-delay:.18s}#ambientBtn .amb-eq i:nth-child(3){animation-delay:.36s}
+#ambientBtn:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){#ambientBtn .amb-eq i,#ambientBtn.on .amb-ico{animation:none}}
 @keyframes fxPulseMoon{50%{transform:scale(1.22);filter:drop-shadow(0 0 8px #9ec1ff)}}
 /* login + livros */
 #login .logo{animation:fxFloat 4s ease-in-out infinite}
@@ -528,6 +536,7 @@ details.future .tile{padding:14px 10px}
 <tr><td>👁️ Kekkei Genkai Nível Máximo</td><td>✴️ Jounnin</td><td>🏆 10</td></tr></table>
 <button class="btn" onclick="show('loja-vale')">Ir para a Loja do Vale 🏆</button></div></section>
 </main></div>
+<button id="ambientBtn" type="button" aria-pressed="false" aria-label="Som ambiente da Vila"><span class="amb-ico">🌙</span><span class="amb-txt"><b>Ambiente</b><small id="ambientState">▶ Ligar</small></span><span class="amb-eq"><i></i><i></i><i></i></span></button>
 <div id="radioDock"><button id="radioBtn" onclick="toggleRadio()" aria-label="Rádio Konohagakure"><span class="rd-ico">📻</span><span class="rd-txt"><b>Rádio Konohagakure</b><small id="radioIcon">▶ Tocar</small></span></button></div>
 <div id="cartbar"><span id="cartInfo">🛒 Carrinho vazio</span><button class="btn" onclick="checkout()">Comprar tudo</button></div>
 <nav id="tabbar">
@@ -1026,10 +1035,12 @@ if(rb&&!rb.querySelector(".eq")){var eq=document.createElement("span");eq.classN
 if(ra&&rb){ra.addEventListener("play",function(){rb.classList.add("playing");});
  ra.addEventListener("pause",function(){rb.classList.remove("playing");});}
 /* ambiente: pad + vento gerados, toggle persistente */
-var ambBtn=document.createElement("button");ambBtn.id="ambientBtn";ambBtn.type="button";
+var ambBtn=document.getElementById("ambientBtn");
+if(!ambBtn){ambBtn=document.createElement("button");ambBtn.id="ambientBtn";ambBtn.type="button";
 ambBtn.setAttribute("aria-pressed","false");
-ambBtn.innerHTML='<span class="amb-ico">🌙</span><span>Ambiente</span>';
-document.body.appendChild(ambBtn);
+ambBtn.innerHTML='<span class="amb-ico">🌙</span><span class="amb-txt"><b>Ambiente</b><small id="ambientState">▶ Ligar</small></span>';
+document.body.appendChild(ambBtn);}
+function ambState(txt){var e=document.getElementById("ambientState");if(e)e.textContent=txt;}
 var amb=null;
 function startAmbient(){var c=ac();if(!c||amb)return;
  var g=c.createGain();g.gain.value=0;g.connect(master);
@@ -1051,21 +1062,21 @@ function startAmbient(){var c=ac();if(!c||amb)return;
  lfo.connect(lg);lg.connect(wg.gain);
  wind.connect(wf);wf.connect(wg);wg.connect(g);wind.start();lfo.start();
  amb={gain:g,wind:wind,lfo:lfo,timer:null};pad();
- ambBtn.classList.add("on");ambBtn.setAttribute("aria-pressed","true");
+ ambBtn.classList.add("on");ambBtn.setAttribute("aria-pressed","true");ambState("⏸ Ligado");
  try{localStorage.setItem("shinobiLegacyAmbient","1");}catch(e){}}
 function stopAmbient(){if(!amb)return;var c=AC,a=amb;amb=null;clearTimeout(a.timer);
  a.gain.gain.cancelScheduledValues(c.currentTime);
  a.gain.gain.setValueAtTime(a.gain.gain.value,c.currentTime);
  a.gain.gain.linearRampToValueAtTime(0,c.currentTime+1.2);
  setTimeout(function(){try{a.wind.stop();a.lfo.stop();a.gain.disconnect();}catch(e){}},1400);
- ambBtn.classList.remove("on");ambBtn.setAttribute("aria-pressed","false");
+ ambBtn.classList.remove("on");ambBtn.setAttribute("aria-pressed","false");ambState("▶ Ligar");
  try{localStorage.setItem("shinobiLegacyAmbient","0");}catch(e){}}
 ambBtn.addEventListener("click",function(){if(amb){stopAmbient();fxToast("Ambiente desligado 🌙");}
  else{startAmbient();fxToast("Ambiente da Vila ligado 🌙🍃");}});
 try{if(localStorage.getItem("shinobiLegacyAmbient")==="1"){
- ambBtn.querySelector("span:last-child").textContent="Ambiente ▶";
+ ambState("▶ Ligar");
  document.addEventListener("pointerdown",function once(){document.removeEventListener("pointerdown",once);
-  if(!amb)startAmbient();ambBtn.querySelector("span:last-child").textContent="Ambiente";});}}catch(e){}
+  if(!amb)startAmbient();});}}catch(e){}
 })();
 </script>
 <script>
