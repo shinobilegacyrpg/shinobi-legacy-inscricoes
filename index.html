@@ -1318,9 +1318,9 @@
             <p id="doneText"></p>
             <span class="ability" id="doneAbility"></span>
             <div class="code-box">
-              <div class="lbl">Seu código de confirmação</div>
+              <div class="lbl">Seu código de login da Área do Ninja</div>
               <div class="code" id="doneCode">SL-00000000</div>
-              <button class="btn btn-ghost" type="button" id="copyCode">Copiar código</button>
+              <button class="btn btn-ghost" type="button" id="copyCode">Copiar código</button> <button class="btn btn-red" type="button" id="enterNinja">Entrar na Área do Ninja ⚔️</button>
             </div>
             <div class="reward-mini" id="doneReward">
               <b>Sua recompensa de pré-registro está reservada:</b>
@@ -1329,7 +1329,7 @@
                 <li>Recursos extras já no início da jornada</li>
               </ul>
             </div>
-            <p class="next" id="doneNext">Guarde esse código. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.</p>
+            <p class="next" id="doneNext">Guarde esse código: é ele que você usa, junto do seu nick e clã, para entrar na Área do Ninja. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.</p>
             <div class="done-ctas">
               <a class="btn btn-insta" href="https://www.instagram.com/shinobilegacyrpg/" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none"></circle></svg>
@@ -2161,8 +2161,10 @@
       : "<b>" + escapeHtml(nome) + "</b>, seu pré-registro no <b>Clã " + escapeHtml(clan.name) + "</b> foi confirmado. Sua vaga está garantida para a estreia em fevereiro de 2027.";
     document.getElementById("doneAbility").innerHTML = abilityHtml(clan);
     document.getElementById("doneCode").textContent = res.codigo || "—";
+    window.__slReg={nick:nome,clan:clan.name,codigo:res.codigo||""};
+    if(res.codigo&&window.slHash){slHash(nome,clan.name,res.codigo).then(function(h){try{localStorage.setItem("shinobiLegacyLogin",JSON.stringify({nick:nome,clan:clan.name,hash:h}))}catch(e){}})}
     document.getElementById("doneReward").style.display = wait ? "none" : "";
-    var next = "Guarde esse código. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.";
+    var next = "Guarde esse código: é ele que você usa, junto do seu nick e clã, para entrar na Área do Ninja. Perto da estreia, em fevereiro de 2027, a equipe chama você no WhatsApp informado para entrar nos grupos do RPG.";
     if (interesseCargo && interesseCargo !== "Não tenho interesse")
       next += " Seu interesse em <b>" + escapeHtml(interesseCargo.toLowerCase()) + "</b> também foi registrado — a equipe avalia e chama você se for selecionado.";
     document.getElementById("doneNext").innerHTML = next;
@@ -2175,6 +2177,7 @@
     }
   }
 
+  document.getElementById("enterNinja").addEventListener("click",function(){var r=window.__slReg||{};try{sessionStorage.setItem("shinobiLegacyAuth",JSON.stringify({nick:r.nick||"",clan:r.clan||"Hyuuga"}))}catch(e){}location.href="ninja.html"});
   document.getElementById("copyCode").addEventListener("click", function(){
     var code = document.getElementById("doneCode").textContent;
     var btn = this;
@@ -2435,7 +2438,28 @@
 <script>
 function openLogin(){document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden';document.getElementById('loginBox').classList.add('open');setTimeout(function(){document.getElementById('lnick').focus()},80)}
 function closeLogin(){document.getElementById('loginBox').classList.remove('open');document.documentElement.style.overflow='';document.body.style.overflow=''}
-var selectedClan='';function pickClan(b,c){selectedClan=c;document.querySelectorAll('.clan-btns button').forEach(function(x){x.classList.remove('sel')});b.classList.add('sel')}function doLogin(){crypto.subtle.digest('SHA-256',new TextEncoder().encode(document.getElementById('lcode').value.trim())).then(function(b){var h=[...new Uint8Array(b)].map(function(x){return x.toString(16).padStart(2,'0')}).join('');if(document.getElementById('lnick').value.trim().toLowerCase().replace(/\s+/g,' ')=='roger hyuuga'&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify({nick:'Roger Hyuuga',clan:selectedClan||'Hyuuga'}))}catch(e){}location.href='ninja.html'}else{document.getElementById('loginErr').style.display='block'}})}
+var selectedClan='';function pickClan(b,c){selectedClan=c;document.querySelectorAll('.clan-btns button').forEach(function(x){x.classList.remove('sel')});b.classList.add('sel')}
+var SL_STATIC={'oleleu.b|hyuuga':'41f92343cfb870eabc35ad99dde650fd283315485169c4d4cf34c872615e5ef6','roger|hyuuga':'750c28ac42ebf4b84eb1e8f316db6d191bb221008bc2938c03bd163b1c525903'};
+function slNorm(s){return String(s||'').trim().toLowerCase().replace(/\s+/g,' ')}
+async function slHash(nick,clan,code){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(slNorm(nick)+'|'+slNorm(clan)+'|'+String(code||'').trim().toUpperCase()));return [...new Uint8Array(b)].map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
+async function slCheck(nick,clan,code){
+ var clans=clan?[clan]:['Hyuuga','Uchiha','Senju','Uzumaki'];
+ for(var i=0;i<clans.length;i++){var h=await slHash(nick,clans[i],code);
+  if(SL_STATIC[slNorm(nick)+'|'+slNorm(clans[i])]===h)return{nick:nick,clan:clans[i]};
+  try{var saved=JSON.parse(localStorage.getItem('shinobiLegacyLogin')||'null');if(saved&&slNorm(saved.nick)===slNorm(nick)&&slNorm(saved.clan)===slNorm(clans[i])&&saved.hash===h)return{nick:saved.nick,clan:saved.clan}}catch(e){}
+ }
+ try{var r=await fetch('https://script.google.com/macros/s/AKfycbxKNmplzx9OcgcddsQKT_AbdZyMHYDTFzQsyy5HHQ6c7BA4UsSiR7q5IngBqpRwJGxUOg/exec',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'login',nick:nick,cla:clan||'',codigo:String(code||'').trim().toUpperCase()})});var res=await r.json();if(res&&res.ok&&res.nick)return{nick:res.nick,clan:res.cla||clan||'Hyuuga'}}catch(e){}
+ return null;
+}
+
+async function doLogin(){
+ var nick=document.getElementById('lnick').value.trim(),code=document.getElementById('lcode').value.trim();
+ var h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)))].map(function(x){return x.toString(16).padStart(2,'0')}).join('');
+ if(slNorm(nick)=='roger hyuuga'&&h=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify({nick:'Roger Hyuuga',clan:selectedClan||'Hyuuga'}))}catch(e){}location.href='ninja.html';return}
+ var ok=await slCheck(nick,selectedClan,code);
+ if(ok){try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify(ok))}catch(e){}location.href='ninja.html'}else{document.getElementById('loginErr').style.display='block'}
+}
+
 </script>
 <style>.clan-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.clan-btns button{padding:11px 6px;border-radius:999px;border:1px solid rgba(255,190,90,.45);background:rgba(255,255,255,.06);color:#fff;font-weight:800;cursor:pointer}.clan-btns button.sel{background:linear-gradient(180deg,#c21420,#7a0d14);border-color:#ffb45a;box-shadow:0 0 16px rgba(225,6,28,.5)}#loginBox{overscroll-behavior:contain;touch-action:none}.login-card{overscroll-behavior:contain}</style><script>
 var loginAudio=null;
