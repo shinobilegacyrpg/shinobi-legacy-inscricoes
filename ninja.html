@@ -1240,4 +1240,4 @@ if(orig){window.show=function(id){document.body.dataset.area=TABAREA[id]||'inici
 document.body.dataset.area='inicio';
 })();
 </script>
-</body></html>
+<script>function charTalk(who){var b=document.getElementById('charBubble');var msgs={jiraiya:'O Sábio dos Sapos guarda este portão! Identifique-se, ninja 🐸',naruto:'Tô certo! Entra logo que a Vila te espera! 🍜',nick:'Isso, escreva seu nick de ninja ✍️',code:'Agora o código secreto... não conto pra ninguém 🤫'};if(b)b.textContent=msgs[who]||msgs.jiraiya;if(window.charSound)charSound(who=='naruto'?660:392);var el=document.querySelector(who=='naruto'?'.lc-right':'.lc-left');if(el){el.classList.remove('talk');void el.offsetWidth;el.classList.add('talk')}if(navigator.vibrate)navigator.vibrate(18)}</script></body></html>
