@@ -2429,6 +2429,8 @@
    <label for="lnick">Nick</label><input id="lnick" placeholder="Seu nick no RPG" autocomplete="username">
    <label for="lcode">Código</label><input id="lcode" placeholder="Seu código" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
    <button id="loginGo" onclick="doLogin()">Entrar na Vila ⚔️</button>
+   <button id="forgotCode" type="button" onclick="forgotCode()" style="margin-top:10px;width:100%;padding:10px;border-radius:999px;border:1px solid rgba(120,220,160,.55);background:rgba(37,211,102,.14);color:#d8ffe4;font-weight:800;cursor:pointer">Esqueci meu código 💬</button>
+   <p style="font-size:.68rem;line-height:1.45;opacity:.85;margin:8px 2px 0;text-align:center">Toque e fale com o atendente oficial no WhatsApp. Por segurança, o código só é reenviado para o número cadastrado no pré-registro.</p>
    <p class="login-err" id="loginErr">Nick ou código inválido.</p>
   </div>
  </div>
@@ -2623,5 +2625,6 @@ btn.addEventListener("click",function(){amb?stop():start();});
 try{if(localStorage.getItem("shinobiLegacyAmbient")==="1"){document.addEventListener("pointerdown",function once(e){if(e.target.closest&&e.target.closest("#ambientBtn"))return;document.removeEventListener("pointerdown",once);if(!amb)start();});}}catch(e){}
 })();
 </script>
+<script>function forgotCode(){var nick=(document.getElementById('lnick').value||'').trim();var msg='Olá! Esqueci meu código de login da Área do Ninja.'+(nick?' Meu nick é: '+nick+'.':'')+' Pode reenviar para o meu número cadastrado?';window.open('https://wa.me/5538984062086?text='+encodeURIComponent(msg),'_blank')}</script>
 </body>
 </html>
