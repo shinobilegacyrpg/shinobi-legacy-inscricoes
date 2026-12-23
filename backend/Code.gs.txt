@@ -563,6 +563,23 @@ function authEntrar_(req) {
     }
     garantirIdJogador_(ss, jogador);
 
+    // Codigo permanente SL- do pre-registro (hash na planilha de inscricoes),
+    // aceito alem do codigo temporario de uso unico do WhatsApp.
+    if (validarCodigoPermanenteSL_(jogador, codigo)) {
+      var agoraSL = new Date();
+      var tokenSL = segredo_();
+      anexarLinha_(ss.getSheetByName('Sessoes'), {
+        HashToken: hashToken_(tokenSL), IdJogador: jogador.idJogador,
+        CriadoEm: agoraSL,
+        ExpiraEm: new Date(agoraSL.getTime() + SESSAO_VALIDADE_DIAS * 86400000),
+        UltimoUsoEm: agoraSL, RevogadaEm: ''
+      });
+      escreverCelula_(ss.getSheetByName('Jogadores'), jogador.linha, 'UltimoLoginEm', agoraSL);
+      jogador.ultimoLoginEm = agoraSL;
+      auditar_(ss, 'site', 'auth.entrar.sl', jogador.idJogador, jogador.nick);
+      return { token: tokenSL, perfil: perfilPublico_(ss, jogador) };
+    }
+
     var folhaCod = ss.getSheetByName('CodigosLogin');
     var registro = lerTabela_(folhaCod)
       .filter(function (r) { return r.IdJogador === jogador.idJogador && !r.UsadoEm; })
@@ -596,6 +613,42 @@ function authEntrar_(req) {
     auditar_(ss, 'site', 'auth.entrar', jogador.idJogador, jogador.nick);
     return { token: token, perfil: perfilPublico_(ss, jogador) };
   });
+}
+
+/** Valida SL-XXXXXXXX permanente contra hash (col. L) da planilha de inscricoes.
+    Casa por WhatsApp (tolerando 55/nono digito) ou nick normalizado; nunca
+    compara o codigo em texto puro com a celula do codigo. */
+function validarCodigoPermanenteSL_(jogador, codigo) {
+  var cod = String(codigo || '').trim().toUpperCase();
+  if (!/^SL-[A-Z0-9]{8}$/.test(cod)) return false;
+  try {
+    var sheet = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+    if (!sheet || sheet.getLastRow() < 2) return false;
+    var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 12).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var mesmoNick = normalizarInscricao_(r[2]) === normalizarInscricao_(jogador.nick);
+      var mesmoWhats = jogador.whatsapp && telefonesEquivalentes_(r[3], jogador.whatsapp);
+      if (!mesmoNick && !mesmoWhats) continue;
+      if (jogador.cla && normalizarInscricao_(r[5]) !== normalizarInscricao_(jogador.cla)) continue;
+      var hash = String(r[11] || hashLoginInscricao_(r[2], r[5], r[1])).toLowerCase();
+      if (igualConstante_(hash, hashLoginInscricao_(r[2], r[5], cod))) return true;
+    }
+  } catch (e) { /* planilha indisponivel: cai para codigo temporario */ }
+  return false;
+}
+function telefonesEquivalentes_(a, b) {
+  var x = soDigitos_(a), y = soDigitos_(b);
+  function variantes(n) {
+    var v = [n];
+    if (n.indexOf('55') === 0) v.push(n.slice(2));
+    var base = v[v.length - 1];
+    if (base.length === 11 && base[2] === '9') v.push(base.slice(0,2) + base.slice(3));
+    if (base.length === 10) v.push(base.slice(0,2) + '9' + base.slice(2));
+    return v;
+  }
+  var vx = variantes(x), vy = variantes(y);
+  return vx.some(function (n) { return vy.indexOf(n) >= 0; });
 }
 
 function authSair_(req) {
@@ -1433,7 +1486,7 @@ function lerJogadores_(ss) {
 }
 
 function jogadorAtivo_(jogador) {
-  return jogador.status === '' || jogador.status === 'ativo';
+  return ['', 'ativo', 'teste', 'beta'].indexOf(jogador.status) >= 0;
 }
 
 function buscarPorNick_(ss, nick) {
