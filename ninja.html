@@ -1121,4 +1121,36 @@ window.retirarCofrinho=function(){
 render();
 })();
 </script>
+<style>
+body{transition:background 1s ease}
+body[data-area="inicio"]{background:radial-gradient(900px 500px at 50% -10%,rgba(190,40,70,.35),transparent),linear-gradient(180deg,#160a12,#0b0b10)}
+body[data-area="banco"]{background:radial-gradient(900px 500px at 50% -10%,rgba(30,160,90,.30),transparent),linear-gradient(180deg,#07130d,#0b0b10)}
+body[data-area="lojas"]{background:radial-gradient(900px 500px at 50% -10%,rgba(230,150,30,.32),transparent),linear-gradient(180deg,#171006,#0b0b10)}
+body[data-area="missoes"]{background:radial-gradient(900px 500px at 50% -10%,rgba(40,90,220,.32),transparent),linear-gradient(180deg,#070d1c,#0b0b10)}
+body[data-area="perfil"]{background:radial-gradient(900px 500px at 50% -10%,rgba(140,60,220,.30),transparent),linear-gradient(180deg,#12081c,#0b0b10)}
+.area-stage{display:flex;align-items:flex-end;justify-content:center;margin:4px 0 14px;pointer-events:none}
+.area-stage img{width:74px;max-height:130px;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6));animation:charFloat 3.6s ease-in-out infinite}
+.area-stage .as-r{width:60px;animation-delay:1.2s}
+.area-stage .as-card{position:relative;z-index:2;margin:0 -14px 14px;background:rgba(16,16,26,.92);border:1px solid rgba(255,214,10,.55);border-radius:16px;padding:10px 22px;font-weight:900;letter-spacing:.06em;text-align:center;box-shadow:0 14px 30px rgba(0,0,0,.5)}
+@media(prefers-reduced-motion:reduce){.area-stage img{animation:none}}
+</style>
+<script>
+(function(){
+ var AREAS={inicio:'🌸 Vila da Folha',banco:'🏦 Banco da Vila','loja-ryos':'🛒 Mercado da Vila','loja-kessho':'💎 Mercado da Vila','loja-vale':'🏆 Mercado da Vila',missoes:'♏ Quadro de Missões',perfil:'🥷 Meu Perfil'};
+ var TABAREA={inicio:'inicio',banco:'banco','loja-ryos':'lojas','loja-kessho':'lojas','loja-vale':'lojas',mercador:'lojas','mercado-negro':'lojas',apostas:'lojas',missoes:'missoes',arena:'missoes',temporada:'missoes',academia:'missoes',perfil:'perfil',clas:'perfil','sala-trofeus':'perfil',ranking:'inicio',jornal:'inicio',biblioteca:'inicio'};
+ var sh=document.querySelector('.lc-shizune'),to=document.querySelector('.lc-tonton');
+ if(sh&&to){Object.keys(AREAS).forEach(function(id){
+   var sec=document.getElementById(id);if(!sec||sec.querySelector('.area-stage'))return;
+   var st=document.createElement('div');st.className='area-stage';st.setAttribute('aria-hidden','true');
+   var a=document.createElement('img');a.src=sh.src;a.alt='';
+   var c=document.createElement('div');c.className='as-card';c.textContent=AREAS[id];
+   var b=document.createElement('img');b.src=to.src;b.alt='';b.className='as-r';
+   st.appendChild(a);st.appendChild(c);st.appendChild(b);
+   sec.insertBefore(st,sec.firstChild);
+ });}
+ var orig=window.show;
+ if(orig){window.show=function(id){document.body.dataset.area=TABAREA[id]||'inicio';return orig(id)};}
+ document.body.dataset.area='inicio';
+})();
+</script>
 </body></html>
