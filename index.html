@@ -2805,7 +2805,7 @@ if(isNinja){
  var lastClan="";
  function clanVoice(){var n=document.getElementById("quizClanName"),res=document.getElementById("quizResult");if(!n||!res||!res.classList.contains("show"))return;var clan=n.textContent.replace(/^Clã\s*/,"").trim().toLowerCase();if(clan&&clan!==lastClan){lastClan=clan;voz(clan);}}
  document.querySelectorAll(".quiz-opts button").forEach(function(b){b.addEventListener("click",function(){setTimeout(clanVoice,120);});});
- var pick=document.getElementById("quizPick");if(pick)pick.addEventListener("click",function(){lastClan="";setTimeout(clanVoice,80);});
+ /* pick do quiz: selectClan ja toca a voz do cla; nao repetir aqui (voz dupla) */
  var retry=document.getElementById("quizRetry");if(retry)retry.addEventListener("click",function(){lastClan="";});
 }
 })();
