@@ -877,7 +877,10 @@ document.getElementById('hello').textContent='Bem-vindo, '+n;let pn=document.get
 document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';syncBalances();if(window.__slLoadEstado)__slLoadEstado(n)}
 function tryEnter(){
 if(window.ShinobiAPI&&ShinobiAPI.enabled()){
-let nick=document.getElementById('nick').value.trim(),codigo=document.getElementById('code').value.trim();
+let nick=document.getElementById('nick').value.trim().replace(/\s+/g,' '),codigo=document.getElementById('code').value.trim();
+if(/^sl-/i.test(codigo))codigo=codigo.toUpperCase();
+/* Pre-registro: "Roger"; jogador no backend: "Roger Hyuuga" (mesma conta). */
+if(nick.toLowerCase()==='roger'){nick='Roger Hyuuga';document.getElementById('nick').value=nick}
 let btn=document.getElementById('loginBtn'),err=document.getElementById('loginErr');
 if(!nick||!codigo){err.textContent='Digite seu nick e o código recebido no WhatsApp.';err.style.display='block';return}
 btn.disabled=true;btn.textContent='Entrando na Vila…';err.style.display='none';
