@@ -4,7 +4,7 @@
    Arquivos estáticos do próprio site: cache primeiro. */
 "use strict";
 
-var CACHE = "shinobi-legacy-v1";
+var CACHE = "shinobi-legacy-v2";
 var PRECACHE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (event) {
@@ -30,14 +30,14 @@ self.addEventListener("fetch", function (event) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // fontes/endpoint: rede direto
 
-  if (req.mode === "navigate") {
+  if (req.mode === "navigate" || url.pathname.endsWith(".html")) {
     event.respondWith(
       fetch(req).then(function (res) {
         var copy = res.clone();
-        caches.open(CACHE).then(function (cache) { cache.put("index.html", copy); });
+        caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
         return res;
       }).catch(function () {
-        return caches.match("index.html", { ignoreSearch: true });
+        return caches.match(req, { ignoreSearch: true });
       })
     );
     return;

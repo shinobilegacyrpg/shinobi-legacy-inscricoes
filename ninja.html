@@ -885,7 +885,24 @@ let btn=document.getElementById('loginBtn'),err=document.getElementById('loginEr
 if(!nick||!codigo){err.textContent='Digite seu nick e o código recebido no WhatsApp.';err.style.display='block';return}
 btn.disabled=true;btn.textContent='Entrando na Vila…';err.style.display='none';
 ShinobiAPI.login(nick,codigo).then(function(){enter();return ShinobiAPI.loadAll()})
-.catch(function(e){err.textContent=e.message||'Nick ou código incorreto.';err.style.display='block'})
+.catch(async function(e){
+/* Codigo permanente do pre-registro (SL-... ou codigo alterado pelo mestre)
+   nao e o codigo de 6 digitos da API: valida local antes de recusar. */
+try{
+ var SL_STATIC={'oleleu.b|hyuuga':'41f92343cfb870eabc35ad99dde650fd283315485169c4d4cf34c872615e5ef6','roger hyuuga|hyuuga':'38e534c5b02d31a2cb3a8bf9bf3a993d268ee387cf948a8aa89a38a06a904465','roger|hyuuga':'750c28ac42ebf4b84eb1e8f316db6d191bb221008bc2938c03bd163b1c525903'};
+ var norm=function(x){return String(x||'').trim().toLowerCase().replace(/\s+/g,' ')};
+ var sha=async function(t){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(function(x){return x.toString(16).padStart(2,'0')}).join('')};
+ var cod=codigo.trim().toUpperCase();
+ if((norm(nick)=='roger hyuuga'||norm(nick)=='roger')&&await sha(cod)=='c584c1c442a250bc925f2df9dc9257ad5ff7123644699efe68f341c3d2692612'){enter();return}
+ var cls=['Hyuuga','Uchiha','Senju','Uzumaki'];
+ for(var i=0;i<cls.length;i++){
+  if(SL_STATIC[norm(nick)+'|'+norm(cls[i])]===await sha(norm(nick)+'|'+norm(cls[i])+'|'+cod)){
+   try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify({nick:nick,clan:cls[i]}))}catch(_){}
+   enter();return;
+  }
+ }
+}catch(_){}
+err.textContent=e.message||'Nick ou código incorreto.';err.style.display='block'})
 .then(function(){btn.disabled=false;btn.textContent='Entrar na Vila ⚔️'});
 return}
 
