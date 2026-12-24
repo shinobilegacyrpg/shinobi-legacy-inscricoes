@@ -877,7 +877,7 @@ document.getElementById('hello').textContent='Bem-vindo, '+n;let pn=document.get
 document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';syncBalances();if(window.__slLoadEstado)__slLoadEstado(n)}
 function tryEnter(){
 if(window.ShinobiAPI&&ShinobiAPI.enabled()){
-let nick=document.getElementById('nick').value.trim().replace(/\s+/g,' '),codigo=document.getElementById('code').value.trim();
+let nick=document.getElementById('nick').value.trim().replace(/\s+/g,' '),codigo=document.getElementById('code').value.trim();try{sessionStorage.setItem('shinobiLegacyCode',codigo)}catch(e){}
 if(/^sl-/i.test(codigo))codigo=codigo.toUpperCase();
 /* Pre-registro: "Roger"; jogador no backend: "Roger Hyuuga" (mesma conta). */
 if(nick.toLowerCase()==='roger'){nick='Roger Hyuuga';document.getElementById('nick').value=nick}
@@ -990,7 +990,7 @@ function updateCart(){
  buy.disabled=warnings.length>0;
  buy.textContent=warnings.length?'Saldo insuficiente':'Comprar tudo';
 }
-function checkout(){if(window.ShinobiAPI&&ShinobiAPI.enabled())return ShinobiAPI.checkout();if(!cart.length)return;
+function checkout(){if(window.ShinobiAPI&&ShinobiAPI.enabled()&&ShinobiAPI.hasToken())return ShinobiAPI.checkout();if(!cart.length)return;
 cart=cart.filter((i,ix)=>!window.__ownedItems.has(i.idItem)&&cart.findIndex(x=>x.idItem===i.idItem)===ix);
 if(!cart.length){updateCart();refreshShopOwned();return alert('Esses itens você já tem no perfil de cards. Item é único por jogador.')}
 let totals={};cart.forEach(i=>totals[i.cur]=(totals[i.cur]||0)+i.price);
@@ -1140,7 +1140,7 @@ if(typeof origShow==="function"){window.show=function(id){
   else if(ORDER[to]<ORDER[from])sec.classList.add("fx-from-left");}};}
 /* compra com sucesso animado (sem alert) */
 window.checkout=function(){
- if(window.ShinobiAPI&&ShinobiAPI.enabled())return ShinobiAPI.checkout();
+ if(window.ShinobiAPI&&ShinobiAPI.enabled()&&ShinobiAPI.hasToken())return ShinobiAPI.checkout(); /* sem token (codigo permanente): compra local persistente, nao API */
  if(!cart.length)return;
  cart=cart.filter(function(i,ix){return !window.__ownedItems.has(i.idItem)&&cart.findIndex(function(x){return x.idItem===i.idItem})===ix});
  if(!cart.length){updateCart();refreshShopOwned();fxToast("Esses itens você já tem no perfil de cards. Item é único por jogador.",true);return;}
@@ -1153,7 +1153,7 @@ window.checkout=function(){
  var cardSrc=(document.querySelector(".collection img")||{}).src||KUNAI_IMG;
  cart.forEach(function(i){window.__ownedItems.add(i.idItem);var img=document.createElement("img");img.src=cardSrc;img.title=i.name+" — obtido";img.alt=i.name;img.dataset.idItem=i.idItem;
   document.querySelector('[data-cat="'+i.cur+'"]').appendChild(img);});
- var n=cart.length;cart=[];updateCart();refreshShopOwned();syncBalances();
+ var n=cart.length;cart=[];updateCart();refreshShopOwned();syncBalances();if(window.__slSaveEstado)__slSaveEstado();
  fxPurchaseSuccess();
  fxToast("Compra aprovada! "+n+" card(s) enviado(s) para o seu perfil 🥷");
  setTimeout(function(){show("perfil");},1050);};
@@ -1458,7 +1458,7 @@ window.__slSaveEstado=function(){
 };
 window.__slBankChanged=function(){if(atual&&!aplicando)window.__slSaveEstado()};
 window.__slLoadEstado=function(nick){
-  if(window.ShinobiAPI&&ShinobiAPI.enabled())return; /* com backend, servidor manda */
+  if(window.ShinobiAPI&&ShinobiAPI.enabled()&&ShinobiAPI.hasToken())return; /* com sessao API, servidor manda; codigo permanente usa estado local */
   var salvo=lerLocal(nick);
   if(salvo&&salvo.nick){atual=salvo}
   else{
