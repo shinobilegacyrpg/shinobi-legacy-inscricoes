@@ -902,7 +902,38 @@ function poupanca(acao,valor){
     return Promise.allSettled([call('saldo.obter').then(applySaldo),
       call('extrato.listar').then(applyExtrato)]).then(function(){return d})});
 }
-window.ShinobiAPI={enabled:enabled,call:call,login:login,loadAll:loadAll,ensureToken:ensureToken,
+
+/* Sincroniza saldo+patente da fonte unica via ranking publico.
+   Necessario quando o jogador entra pelo codigo permanente local
+   (sem token da API): sem isto a tela fica com o cache antigo do
+   aparelho. A fonte sempre vence o cache; nada e debitado aqui. */
+function syncFontePublica(nick){
+  nick=String(nick||'').trim().replace(/\s+/g,' ');
+  if(!enabled()||!nick)return Promise.resolve(false);
+  if(nick.toLowerCase()==='roger')nick='Roger Hyuuga';
+  var alvo=nick.toLowerCase(),saldos={},perfil=null;
+  return Promise.allSettled(['ryos','kessho','trofeus'].map(function(moeda){
+    return call('ranking.listar',{moeda:moeda,limite:100}).then(function(d){
+      var lista=(d&&d.jogadores)||[];
+      lista.forEach(function(j){
+        if(j&&String(j.nick||'').trim().toLowerCase().replace(/\s+/g,' ')===alvo){
+          saldos[moeda]=num(j.valor);perfil=j;}});
+    });
+  })).then(function(){
+    if(!perfil)return false;
+    try{localStorage.setItem(NICK_KEY,perfil.nick)}catch(e){}
+    applyPerfil({perfil:{nick:perfil.nick,cla:perfil.cla,patente:perfil.patente}});
+    applySaldo(saldos);
+    if(String(perfil.patente||'').toLowerCase()==='mestre'){
+      setText('wProgLabel','Mestre do clã '+(perfil.cla||'')+' 👑');
+      setText('wProgPct','100%');
+      ['wProgBar','pProgBar'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.width='100%'});
+    }
+    return true;
+  });
+}
+window.__slSyncFonte=syncFontePublica;
+window.ShinobiAPI={enabled:enabled,syncFontePublica:syncFontePublica,call:call,login:login,loadAll:loadAll,ensureToken:ensureToken,
   checkout:checkout,poupanca:poupanca,applySaldo:applySaldo,applyPerfil:applyPerfil,
   applyColecao:applyColecao,applyExtrato:applyExtrato,hasToken:function(){return !!token()}};
 /* sessão guardada: reabre logado e busca os dados reais */
@@ -935,7 +966,7 @@ function goBack(){if(PARENT[current])show(PARENT[current])}
 function syncBalances(){['ryos','kessho','trofeus'].forEach(c=>{let v=document.getElementById(c).textContent;document.querySelectorAll('.bal-'+c).forEach(e=>e.textContent=v)})}
 function enter(){let n=document.getElementById('nick').value.trim()||'ninja';try{sessionStorage.setItem('shinobiLegacyAuth',JSON.stringify({nick:n,clan:((JSON.parse(sessionStorage.getItem('shinobiLegacyAuth')||'{}').clan||'Hyuuga').toLowerCase().replace(/^./,c=>c.toUpperCase()))}))}catch(e){}
 document.getElementById('hello').textContent='Bem-vindo, '+n;let pn=document.getElementById('pname');if(pn)pn.textContent=n;
-document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';syncBalances();if(window.__slLoadEstado)__slLoadEstado(n)}
+document.getElementById('login').style.display='none';document.getElementById('app').style.display='block';syncBalances();if(window.__slLoadEstado)__slLoadEstado(n);if(window.__slSyncFonte)__slSyncFonte(n)}
 function forgotCode(){var nick=(document.getElementById('nick').value||'').trim().replace(/\s+/g,' ');var msg='Olá! Esqueci meu código permanente de login da Área do Ninja, o código do meu pré-registro.'+(nick?' Meu nick é: '+nick+'.':'')+' Pode me ajudar a recuperar o acesso pelo meu número cadastrado?';window.open('https://wa.me/5538984062086?text='+encodeURIComponent(msg),'_blank','noopener')}
 function tryEnter(){
 if(window.ShinobiAPI&&ShinobiAPI.enabled()){
@@ -1066,7 +1097,7 @@ function uploadPhoto(input){let f=input.files&&input.files[0];if(!f)return;let r
 (function(){let saved=null;try{saved=localStorage.getItem('shinobiLegacyPhoto')}catch(e){}setPhoto(saved||PLACEHOLDER)})();
 function toggleCat(btn){let body=btn.nextElementSibling;body.hidden=!body.hidden;btn.querySelector('.catstate').textContent=body.hidden?'＋ mostrar':'－ minimizar'}
 function toggleAllCats(btn){let bodies=[...document.querySelectorAll('.catbody')];let open=bodies.some(b=>b.hidden);bodies.forEach(b=>b.hidden=!open);document.querySelectorAll('.catstate').forEach(e=>e.textContent=open?'－ minimizar':'＋ mostrar');btn.textContent=open?'Minimizar cards':'Mostrar cards'}
-(function(){if(window.ShinobiAPI&&ShinobiAPI.enabled())return;try{var a=JSON.parse(sessionStorage.getItem('shinobiLegacyAuth')||'null');if(a&&a.nick){document.getElementById('nick').value=a.nick;enter();}}catch(e){}})();
+(function(){if(window.ShinobiAPI&&ShinobiAPI.enabled()&&ShinobiAPI.hasToken())return;try{var a=JSON.parse(sessionStorage.getItem('shinobiLegacyAuth')||'null');if(a&&a.nick){document.getElementById('nick').value=a.nick;enter();}}catch(e){}})();
 </script><audio id="radioAudio" loop preload="none"></audio>
 <script>
 function toggleRadio(){if(window.__slVoiceQueue)__slVoiceQueue.radioManual();var a=document.getElementById('radioAudio'),i=document.getElementById('radioIcon');
