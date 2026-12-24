@@ -2379,7 +2379,7 @@ function fetchJson(url,opts,timeoutMs){
 })();
 })();
 </script>
-<!-- SL-EGG:INICIO — Easter egg "Segredo da Vila da Folha" (visual, sem prêmio) -->
+<!-- SL-EGG:INICIO — Easter egg "Segredo da Vila da Folha" (prêmio único de 100 Ryos) -->
 <style>
 #sl-egg-card{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));
   transform:translate(-50%,16px);z-index:280;width:min(92vw,360px);box-sizing:border-box;
@@ -2402,16 +2402,17 @@ function fetchJson(url,opts,timeoutMs){
 #sl-egg-card button:active{transform:scale(.97)}
 #sl-egg-card .sl-egg-close{position:absolute;top:6px;right:6px;width:44px;height:44px;
   min-height:44px;padding:0;border:none;background:transparent;font-size:1.05rem;opacity:.8}
-.sl-egg-leaf{position:fixed;z-index:279;pointer-events:none;font-size:18px;line-height:1;
-  transform:translate(-50%,-50%);animation:sl-egg-rise 1.15s ease-out forwards}
+.sl-egg-leaf{position:fixed;z-index:9998;pointer-events:none;font-size:26px;line-height:1;
+  transform:translate(-50%,-50%);animation:sl-egg-rise 1.6s ease-out forwards;
+  filter:drop-shadow(0 2px 6px rgba(0,0,0,.55))}
 @keyframes sl-egg-rise{
   0%{opacity:0;transform:translate(-50%,-50%) rotate(0deg) scale(.7)}
   15%{opacity:1}
-  100%{opacity:0;transform:translate(calc(-50% + var(--sl-egg-dx,0px)),-110px)
-    rotate(160deg) scale(1.05)}}
+  100%{opacity:0;transform:translate(calc(-50% + var(--sl-egg-dx,0px)),-240px)
+    rotate(220deg) scale(1.15)}}
 @media (prefers-reduced-motion:reduce){
   #sl-egg-card{transition:none}
-  .sl-egg-leaf{display:none}}
+  .sl-egg-leaf{animation-duration:1.2s}}
 </style>
 <div id="sl-egg-card" role="dialog" aria-modal="false"
      aria-label="Segredo da Vila da Folha" aria-live="polite" hidden>
@@ -2427,7 +2428,7 @@ function fetchJson(url,opts,timeoutMs){
     <button type="button" class="sl-egg-blow">Soprar as folhas 🍃</button>
     <button type="button" class="sl-egg-ok">Fechar</button>
   </div>
-  <p class="sl-egg-note">Easter egg visual — sem prêmio, saldo ou vantagem no jogo.</p>
+  <p class="sl-egg-note">🍃 Você achou o segredo: prêmio único de 100 Ryos.</p>
 </div>
 <script>
 (function(){
@@ -2448,6 +2449,7 @@ function fetchJson(url,opts,timeoutMs){
   var btnFechar=card.querySelector(".sl-egg-close");
   var btnOk=card.querySelector(".sl-egg-ok");
   var btnSoprar=card.querySelector(".sl-egg-blow");
+  var notaEl=card.querySelector(".sl-egg-note");
   var alvo=document.querySelector("#topbar img.logo[data-logo]")
         || document.querySelector("#login img.logo[data-logo]")
         || document.querySelector("img.logo[data-logo]");
@@ -2465,7 +2467,7 @@ function fetchJson(url,opts,timeoutMs){
   }
 
   function soltarFolha(x,y){
-    if(folhasVivas>=16)return;
+    if(folhasVivas>=48)return;
     folhasVivas++;
     var f=document.createElement("span");
     f.className="sl-egg-leaf";
@@ -2475,9 +2477,9 @@ function fetchJson(url,opts,timeoutMs){
     f.style.top=y+"px";
     f.style.setProperty("--sl-egg-dx",(Math.random()*90-45).toFixed(0)+"px");
     document.body.appendChild(f);
-    var limpar=function(){folhasVivas--;if(f.parentNode)f.parentNode.removeChild(f);};
+    var feito=false;var limpar=function(){if(feito)return;feito=true;folhasVivas--;if(f.parentNode)f.parentNode.removeChild(f);};
     f.addEventListener("animationend",limpar,{once:true});
-    setTimeout(limpar,1400); /* rede de segurança se a animação não rodar */
+    setTimeout(limpar,1900); /* rede de segurança se a animação não rodar */
   }
 
   function centroDe(el){
@@ -2490,6 +2492,109 @@ function fetchJson(url,opts,timeoutMs){
     timer=setTimeout(fechar,FECHA_SOZINHO_MS);
   }
 
+
+  /* ===== Prêmio único de 100 Ryos =====
+     Trava persistente por nick (localStorage). Com sessao/backend,
+     credita na fonte unica (acao premio.easterEgg, idempotente no
+     servidor). Sem backend (ou versao antiga sem a acao), credita no
+     estado local persistente e marca "local": nas proximas aberturas
+     tenta reconciliar no backend, sem creditar 2x. */
+  var PREMIO_RYOS=100;
+  function nickAtual(){
+    try{var a=JSON.parse(sessionStorage.getItem("shinobiLegacyAuth")||"null");
+      if(a&&a.nick)return String(a.nick).trim();}catch(e){}
+    try{var n=localStorage.getItem("shinobiLegacyNick");if(n)return n.trim();}catch(e){}
+    var app=document.getElementById("app");
+    if(app&&app.style.display!=="none"){var ni=document.getElementById("nick");
+      if(ni&&ni.value.trim())return ni.value.trim();}
+    return "";
+  }
+  function normNick(n){return String(n||"").trim().toLowerCase().replace(/\s+/g," ");}
+  function chavePremio(nick){return "slEggPremio:"+normNick(nick);}
+  function lerPremio(nick){
+    try{return JSON.parse(localStorage.getItem(chavePremio(nick))||"null");}catch(e){return null;}
+  }
+  function gravarPremio(nick,status){
+    try{localStorage.setItem(chavePremio(nick),
+      JSON.stringify({status:status,valor:PREMIO_RYOS,em:Date.now()}));}catch(e){}
+  }
+  function bonusLocalPendente(){
+    var nick=nickAtual();if(!nick)return 0;
+    var p=lerPremio(nick);
+    return (p&&p.status==="local")?PREMIO_RYOS:0;
+  }
+  /* Enquanto o premio so existe local, o saldo vindo do servidor
+     (loadAll/login) nao pode apagar os +100 da tela/cache. */
+  if(window.ShinobiAPI&&ShinobiAPI.applySaldo&&!ShinobiAPI.__eggBonus){
+    var applySaldoOrig=ShinobiAPI.applySaldo;
+    ShinobiAPI.__eggBonus=true;
+    ShinobiAPI.applySaldo=function(d){
+      var bonus=bonusLocalPendente();
+      if(bonus&&d){
+        try{
+          var saldos=(d.saldos&&typeof d.saldos==="object")?d.saldos:d;
+          var atual=(saldos.ryos!==undefined?saldos.ryos:saldos.Ryos);
+          if(atual!==undefined&&atual!==null&&isFinite(Number(atual))){
+            var copia=JSON.parse(JSON.stringify(d));
+            var cs=(copia.saldos&&typeof copia.saldos==="object")?copia.saldos:copia;
+            if(cs.ryos!==undefined)cs.ryos=Number(cs.ryos)+bonus;
+            else cs.Ryos=Number(cs.Ryos)+bonus;
+            return applySaldoOrig(copia);
+          }
+        }catch(e){}
+      }
+      return applySaldoOrig(d);
+    };
+  }
+  function creditarLocal(nick){
+    var el=document.getElementById("ryos");
+    var atual=el?parseInt(String(el.textContent).replace(/[^0-9-]/g,""),10):NaN;
+    if(el&&isFinite(atual))el.textContent=atual+PREMIO_RYOS;
+    try{ /* cache persistente por nick, mesmo formato do site */
+      var k="shinobiLegacyCacheV2:"+normNick(nick);
+      var c=JSON.parse(localStorage.getItem(k)||"null")||{nick:nick};
+      c.ryos=isFinite(atual)?atual+PREMIO_RYOS:(+c.ryos||0)+PREMIO_RYOS;c.atualizado=Date.now();
+      localStorage.setItem(k,JSON.stringify(c));
+    }catch(e){}
+    if(window.syncBalances)syncBalances();
+    if(window.updateCart)updateCart();
+  }
+  function notaPremio(txt){if(notaEl)notaEl.textContent=txt;}
+  var premioTentando=false;
+  function processarPremio(){
+    var nick=nickAtual();
+    if(!nick){notaPremio("🍃 Você achou o segredo! Entre com seu nick para resgatar 100 Ryos.");return;}
+    var p=lerPremio(nick);
+    if(p&&p.status==="backend"){
+      notaPremio("🍃 Segredo da Vila da Folha — prêmio de 100 Ryos já resgatado.");return;
+    }
+    var jaLocal=!!(p&&p.status==="local");
+    if(jaLocal)notaPremio("🍃 Prêmio de 100 Ryos já resgatado.");
+    if(premioTentando)return;
+    var api=window.ShinobiAPI;
+    var tentarBackend=(api&&api.enabled&&api.enabled()&&api.call&&api.ensureToken)
+      ? api.ensureToken().then(function(){return api.call("premio.easterEgg",{});})
+      : Promise.reject(new Error("sem backend"));
+    premioTentando=true;
+    tentarBackend.then(function(d){
+      premioTentando=false;
+      gravarPremio(nick,"backend"); /* antes do applySaldo: sem bonus duplicado */
+      if(api.applySaldo)api.applySaldo(d);
+      notaPremio(d&&d.jaResgatado
+        ? "🍃 Segredo da Vila da Folha — prêmio de 100 Ryos já resgatado."
+        : "🎉 Prêmio do segredo: +100 Ryos creditados!");
+      if(window.toast)toast(d&&d.jaResgatado
+        ? "Easter egg: prêmio de 100 Ryos já resgatado 🍃"
+        : "Easter egg: +100 Ryos! 🍃");
+    }).catch(function(){
+      premioTentando=false;
+      if(jaLocal)return; /* ja creditado local; reconcilia numa proxima abertura */
+      gravarPremio(nick,"local");
+      creditarLocal(nick);
+      notaPremio("🎉 Prêmio do segredo: +100 Ryos creditados!");
+      if(window.toast)toast("Easter egg: +100 Ryos! 🍃");
+    });
+  }
   function abrir(){
     aberto=true;
     fraseEl.textContent=FRASES[indiceFrase%FRASES.length];
@@ -2501,6 +2606,7 @@ function fetchJson(url,opts,timeoutMs){
     var c=centroDe(alvo);
     for(var i=0;i<6;i++)soltarFolha(c.x,c.y);
     som("open");
+    processarPremio();
     agendarFechamento();
     try{btnOk.focus({preventScroll:true});}catch(e){}
   }
@@ -2526,8 +2632,8 @@ function fetchJson(url,opts,timeoutMs){
   btnFechar.addEventListener("click",fechar);
   btnOk.addEventListener("click",fechar);
   btnSoprar.addEventListener("click",function(){
-    var c=centroDe(card);
-    for(var i=0;i<10;i++)soltarFolha(c.x+(Math.random()*120-60),c.y);
+    var r=card.getBoundingClientRect();
+    for(var i=0;i<12;i++)soltarFolha(r.left+20+Math.random()*(r.width-40),r.top+10);
     som("tap");
     agendarFechamento(); /* interagir renova os 10s */
   });
