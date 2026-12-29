@@ -308,6 +308,7 @@ function doPostNinja_(e) {
       'loja.listar': lojaListar_,
       'ranking.listar': rankingListar_,
       'compra.confirmar': compraConfirmar_,
+      'premio.easterEgg': premioEasterEgg_,
       'poupanca.depositar': function (r) { return poupancaMover_(r, 'depositar'); },
       'poupanca.resgatar': function (r) { return poupancaMover_(r, 'resgatar'); },
       'admin.creditar': function (r) { return adminCreditar_(r, 1); },
@@ -315,7 +316,16 @@ function doPostNinja_(e) {
       'admin.conceder': adminConceder_,
       'admin.gerarCodigoLogin': adminGerarCodigoLogin_,
       'servico.codigoLogin': servicoCodigoLogin_,
-      'servico.reconciliar': servicoReconciliar_
+      'servico.reconciliar': servicoReconciliar_,
+      // Unificação bot WhatsApp <-> backend (24/12/2026): só com
+      // CHAVE_SERVICO (Script Properties). O bot manda a mesma chave em
+      // bot/.env como SHINOBI_CHAVE_SERVICO. Sem a chave, nada muda.
+      'servico.saldo': servicoSaldo_,
+      'servico.jogadores': servicoJogadores_,
+      'servico.compra': servicoCompra_,
+      'servico.recuperarCodigo': servicoRecuperarCodigo_,
+      // Ficha pública (sem login, SEM saldo): nick/clã/patente/conquistas.
+      'perfil.publico': perfilPublicoAberto_
     };
     if (!rotas[acao]) throw erro_('ACAO_DESCONHECIDA', 'Ação desconhecida.');
     return json_({ ok: true, dados: rotas[acao](req) });
@@ -550,7 +560,9 @@ function authEntrar_(req) {
     var ss = planilha_();
     var generico = function () {
       return erro_('CODIGO_INVALIDO',
-        'Nick ou código inválido. Peça um novo código no WhatsApp.');
+        'Nick ou código inválido. Confira seu código permanente SL- ' +
+        '(ele não expira e não é de uso único) ou peça a recuperação ' +
+        'do código no WhatsApp privado do atendente.');
     };
     var nick = String(req.nick || '').trim();
     var codigo = String(req.codigo || '').trim();
@@ -724,6 +736,28 @@ function perfilObter_(req) {
   return perfilPublico_(ss, autenticar_(ss, req.token));
 }
 
+/**
+ * perfil.publico — ficha aberta para consulta (ex.: //ficha de outro
+ * jogador). SEM login e SEM saldo/WhatsApp: só nick, clã, patente e a
+ * contagem de conquistas (cards obtidos). Nick inexistente/inativo
+ * devolve o mesmo erro genérico, sem revelar cadastro.
+ */
+function perfilPublicoAberto_(req) {
+  var ss = planilha_();
+  var nick = String(req.nick || '').trim();
+  var jogador = nick ? buscarPorNick_(ss, nick) : null;
+  if (!jogador || !jogadorAtivo_(jogador)) {
+    throw erro_('JOGADOR_NAO_ENCONTRADO', 'Jogador não encontrado.');
+  }
+  var colecao = colecaoDoJogador_(ss, jogador);
+  return {
+    nick: jogador.nick,
+    cla: jogador.cla,
+    patente: jogador.patente,
+    conquistas: colecao.total
+  };
+}
+
 function saldoObter_(req) {
   var ss = planilha_();
   var jogador = autenticar_(ss, req.token);
@@ -834,8 +868,8 @@ function colecaoListar_(req) {
 function lojaListar_(req) {
   var ss = planilha_();
   var loja = String(req.loja || '').trim().toLowerCase();
-  if (loja === 'trofeus' || loja === 'troféus') loja = 'vale';
-  if (loja && ['ryos', 'kessho', 'vale'].indexOf(loja) < 0) {
+  if (loja === 'vale' || loja === 'troféus') loja = 'trofeus';
+  if (loja && ['ryos', 'kessho', 'trofeus'].indexOf(loja) < 0) {
     throw erro_('VALOR_INVALIDO', 'Loja desconhecida.');
   }
   var itens = lerTabela_(ss.getSheetByName('Catalogo'))
@@ -879,6 +913,17 @@ function compraConfirmar_(req) {
   return comLock_(function () {
     var ss = planilha_();
     var jogador = autenticar_(ss, req.token);
+    return executarCompra_(ss, jogador, req, 'site', 'compra.confirmar');
+  });
+}
+
+/**
+ * Núcleo da compra, compartilhado site (compra.confirmar) e atendente
+ * WhatsApp (servico.compra): mesma validação de catálogo/patente/estoque/
+ * item único/saldo, mesmo débito no ledger e mesma idempotência.
+ * Quem chama já está dentro do lock e já identificou o jogador.
+ */
+function executarCompra_(ss, jogador, req, origem, acaoAuditoria) {
     var chave = chaveObrigatoria_(req);
     var itensPedido = normalizarItensPedido_(req.itens);
     var canonico = JSON.stringify(itensPedido);
@@ -969,7 +1014,7 @@ function compraConfirmar_(req) {
       Status: 'confirmada', ChaveIdempotencia: chave
     });
     var lancamento = lancar_(ss, jogador, moeda, -total, 'compra',
-      'Compra ' + nomeLoja + ': ' + nomes, idCompra, 'site', chave);
+      'Compra ' + nomeLoja + ': ' + nomes, idCompra, origem, chave);
 
     var folhaCatalogo = ss.getSheetByName('Catalogo');
     detalhes.forEach(function (d) {
@@ -979,7 +1024,7 @@ function compraConfirmar_(req) {
       }
       concederCard_(ss, jogador, d.item.IdItem, d.qtd, 'compra', idCompra);
     });
-    auditar_(ss, 'site', 'compra.confirmar', jogador.idJogador,
+    auditar_(ss, origem === 'site' ? 'site' : 'servico', acaoAuditoria, jogador.idJogador,
       idCompra + ' total ' + total + ' ' + moeda);
     return {
       idCompra: idCompra, total: total, moeda: moeda,
@@ -989,7 +1034,6 @@ function compraConfirmar_(req) {
       }),
       repetida: false
     };
-  });
 }
 
 function normalizarItensPedido_(itens) {
@@ -1109,6 +1153,27 @@ function poupancaMover_(req, operacao) {
     }
     auditar_(ss, 'site', 'poupanca.' + operacao, jogador.idJogador, String(valor));
     return { saldos: jogador.saldos, repetida: false };
+  });
+}
+
+/**
+ * Prêmio único do easter egg "Segredo da Vila da Folha": +100 Ryos,
+ * uma vez por jogador. Idempotente pela chave fixa do lançamento:
+ * abrir de novo devolve jaResgatado sem creditar outra vez.
+ */
+function premioEasterEgg_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    var jogador = autenticar_(ss, req.token);
+    garantirIdJogador_(ss, jogador);
+    var chave = 'easter-egg-folha-' + jogador.idJogador;
+    if (lancamentoPorChave_(ss, chave)) {
+      return { saldos: jogador.saldos, jaResgatado: true, premio: 100 };
+    }
+    lancar_(ss, jogador, 'ryos', 100, 'premio',
+      'Easter egg Segredo da Vila da Folha', '', 'site', chave);
+    auditar_(ss, 'site', 'premio.easterEgg', jogador.idJogador, '+100 ryos');
+    return { saldos: jogador.saldos, jaResgatado: false, premio: 100 };
   });
 }
 
@@ -1296,6 +1361,188 @@ function servicoCodigoLogin_(req) {
     }
     auditar_(ss, 'servico', 'servico.codigoLogin', jogador.idJogador, jogador.nick);
     return { idJogador: jogador.idJogador, expiraEm: iso_(expiraEm) };
+  });
+}
+
+/**
+ * Unificação bot WhatsApp <-> backend (24/12/2026).
+ * Todas as ações servico.* abaixo exigem CHAVE_SERVICO (Script
+ * Properties; a mesma chave vai em bot/.env como SHINOBI_CHAVE_SERVICO).
+ * Sem a chave correta: NAO_AUTENTICADO + auditoria da tentativa.
+ * A chave nunca é registrada em log/auditoria.
+ */
+function exigirServico_(ss, req, acao) {
+  if (!chaveServicoValida_(req.chaveServico)) {
+    auditar_(ss, 'servico', acao + '.negado', '', 'chave inválida');
+    throw erro_('NAO_AUTENTICADO', 'Acesso não autorizado.');
+  }
+}
+
+function jogadorServico_(ss, req) {
+  var jogador = resolverJogador_(ss, req, true);
+  if (!jogador || !jogadorAtivo_(jogador)) {
+    // Só quem tem a chave de serviço vê isto (o bot orienta o jogador).
+    throw erro_('JOGADOR_NAO_ENCONTRADO', 'Jogador não cadastrado ou inativo.');
+  }
+  garantirIdJogador_(ss, jogador);
+  return jogador;
+}
+
+/** Coleção no formato do cache do atendente (nome + categoria da loja +
+ *  moeda), para compra feita no site aparecer em //meus cards e vice-versa. */
+function colecaoServico_(ss, jogador) {
+  var catalogo = {};
+  lerTabela_(ss.getSheetByName('Catalogo')).forEach(function (item) {
+    catalogo[item.IdItem] = item;
+  });
+  return colecaoDoJogador_(ss, jogador).itens.map(function (i) {
+    var item = catalogo[i.idItem] || {};
+    return {
+      item: i.nome,
+      categoria: item.Descricao || i.categoria,
+      moeda: item.Moeda || '',
+      como_obteve: (i.origens && i.origens[0]) || 'compra'
+    };
+  });
+}
+
+/** servico.saldo {chaveServico, whatsapp|nick} -> saldos + coleção da
+ *  fonte única (o bot grava os dois no cache local). */
+function servicoSaldo_(req) {
+  var ss = planilha_();
+  exigirServico_(ss, req, 'servico.saldo');
+  var jogador = jogadorServico_(ss, req);
+  return {
+    idJogador: jogador.idJogador,
+    nick: jogador.nick,
+    cla: jogador.cla,
+    patente: jogador.patente,
+    saldos: jogador.saldos,
+    colecao: colecaoServico_(ss, jogador),
+    atualizadoEm: iso_(jogador.atualizadoEm)
+  };
+}
+
+/** servico.jogadores {chaveServico} -> todos os jogadores ativos com
+ *  saldos e coleção, numa chamada só. É o que atualiza tabela/ranking/
+ *  ficha do atendente a partir da fonte única (compra no site reflete
+ *  no WhatsApp sem ler planilha pelo bot). */
+function servicoJogadores_(req) {
+  var ss = planilha_();
+  exigirServico_(ss, req, 'servico.jogadores');
+  var jogadores = lerJogadores_(ss).filter(jogadorAtivo_).map(function (j) {
+    garantirIdJogador_(ss, j);
+    return {
+      whatsapp: soDigitos_(j.whatsapp),
+      nick: j.nick,
+      cla: j.cla,
+      patente: j.patente,
+      saldos: j.saldos,
+      colecao: colecaoServico_(ss, j)
+    };
+  });
+  return { jogadores: jogadores };
+}
+
+/**
+ * servico.compra {chaveServico, whatsapp|nick, idItem, chaveIdempotencia}
+ * Compra de UM item pelo atendente WhatsApp, com as MESMAS validações da
+ * compra do site (catálogo ativo, patente, estoque, item único, saldo) e
+ * débito no ledger via executarCompra_. Repetir a mesma
+ * chaveIdempotencia devolve a compra original sem debitar de novo —
+ * o bot gera a chave na confirmação e a reusa em retry de rede.
+ * Carrinho de vários itens = uma chamada por item (cada uma atômica).
+ */
+function servicoCompra_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    exigirServico_(ss, req, 'servico.compra');
+    var jogador = jogadorServico_(ss, req);
+    var idItem = String(req.idItem || req.itemId || '').trim();
+    if (!idItem) throw erro_('VALOR_INVALIDO', 'Informe o idItem do catálogo.');
+    var resultado = executarCompra_(ss, jogador, {
+      chaveIdempotencia: req.chaveIdempotencia,
+      itens: [{ idItem: idItem, qtd: 1 }],
+      totalEsperado: req.totalEsperado
+    }, 'atendente', 'servico.compra');
+    resultado.nick = jogador.nick;
+    return resultado;
+  });
+}
+
+/** Nick informado confere com o nick do pré-registro? Aceita caixa/
+ *  pontuação diferentes e o clã colado no fim ("Roger Hyuuga" x "Roger"),
+ *  como o recuperar_codigo.py local já aceitava. O WhatsApp cadastrado
+ *  continua sendo a trava principal — isto é a segunda conferência. */
+function nickConfereInscricao_(nickInscricao, cla, nickInformado) {
+  function limpo(v) {
+    return normalizarInscricao_(v).replace(/[^a-z0-9]/g, '');
+  }
+  var base = limpo(nickInscricao), informado = limpo(nickInformado);
+  var claLimpo = limpo(cla);
+  if (!base || !informado) return false;
+  if (informado === base) return true;
+  if (!claLimpo) return false;
+  return informado === base + claLimpo || informado === claLimpo + base ||
+    base === informado + claLimpo;
+}
+
+/**
+ * servico.recuperarCodigo {chaveServico, whatsapp, nick}
+ * Reemite o código permanente: exige WhatsApp + nick conferindo com a
+ * MESMA linha do pré-registro (aba Inscritos). Gera um NOVO SL-XXXXXXXX,
+ * grava o hash na coluna L (e o código na coluna B, que já guardava o
+ * código em texto no desenho atual, para o fluxo de duplicado não
+ * devolver código velho) e devolve o código novo UMA vez, só para quem
+ * tem a chave de serviço. O código anterior deixa de valer na hora:
+ * um código permanente por vez. O código nunca vai para log/auditoria.
+ * O bot só entrega no número cadastrado devolvido em `whatsapp`.
+ */
+function servicoRecuperarCodigo_(req) {
+  return comLock_(function () {
+    var ss = planilha_();
+    exigirServico_(ss, req, 'servico.recuperarCodigo');
+    var whatsapp = soDigitos_(req.whatsapp);
+    var nick = String(req.nick || '').trim();
+    if (whatsapp.length < 10 || !nick) {
+      throw erro_('VALOR_INVALIDO', 'Informe whatsapp e nick do pré-registro.');
+    }
+    var sheet = SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID)
+      .getSheetByName('Inscritos');
+    if (!sheet || sheet.getLastRow() < 2) {
+      throw erro_('JOGADOR_NAO_ENCONTRADO', 'Pré-registro não encontrado.');
+    }
+    var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 12).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!telefonesEquivalentes_(r[3], whatsapp)) continue;
+      if (!nickConfereInscricao_(r[2], r[5], nick)) continue;
+      // Novo código único (não colide com código/hash de outra linha).
+      var codigo = '', tentativas = 0;
+      do {
+        codigo = 'SL-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+        tentativas++;
+      } while (tentativas < 20 && rows.some(function (outra, j) {
+        return j !== i && (String(outra[1]).toUpperCase() === codigo ||
+          String(outra[11] || '').toLowerCase() ===
+            hashLoginInscricao_(outra[2], outra[5], codigo));
+      }));
+      sheet.getRange(i + 2, 12).setValue(hashLoginInscricao_(r[2], r[5], codigo));
+      sheet.getRange(i + 2, 2).setValue(codigo);
+      auditar_(ss, 'servico', 'servico.recuperarCodigo', '',
+        'código permanente reemitido para ' + String(r[2]) +
+        ' (anterior invalidado)');
+      return {
+        codigo: codigo,
+        nick: String(r[2]),
+        cla: String(r[5] || ''),
+        whatsapp: soDigitos_(r[3])
+      };
+    }
+    auditar_(ss, 'servico', 'servico.recuperarCodigo.negado', '',
+      'whatsapp/nick não conferem com o pré-registro');
+    throw erro_('JOGADOR_NAO_ENCONTRADO',
+      'WhatsApp e nick não conferem com o pré-registro.');
   });
 }
 
@@ -1491,6 +1738,8 @@ function jogadorAtivo_(jogador) {
 
 function buscarPorNick_(ss, nick) {
   var alvo = normalizar_(nick);
+  // Alias do pre-registro: "Roger" e o jogador "Roger Hyuuga" (mesma conta).
+  if (alvo === 'roger') alvo = 'roger hyuuga';
   return lerJogadores_(ss).filter(function (j) {
     return j.nickNormalizado === alvo;
   })[0] || null;
@@ -1699,6 +1948,11 @@ function iso_(valor) {
 const PLANILHA_INSCRICOES_ID = '1IsMv0Noz4qz2kTRhgjOQMNqeagmS6z-eK1P1R3skHnU';
 const CLAS_INSCRICAO = ['Hyuuga','Uchiha','Senju','Uzumaki'];
 const LIMITE_POR_CLA = 20;
+/* Recrutamento (Roger, 29/12/2026): link pessoal ?ref=<nick>.
+   Recompensa automática por recruta válido: 10 Ryos (moeda confirmada).
+   Configurável aqui; moeda vazia = registra pendente sem pagar. */
+const RECRUTAMENTO_RECOMPENSA_QTD = 10;
+const RECRUTAMENTO_RECOMPENSA_MOEDA = 'ryos';
 
 
 function doPostInscricoes_(e) {
@@ -1709,6 +1963,8 @@ function doPostInscricoes_(e) {
     if (data.action === 'login') return loginInscricao_(data);
     if (data.action === 'estado.obter') return estadoInscricao_(data, false);
     if (data.action === 'estado.salvar') return estadoInscricao_(data, true);
+    if (data.action === 'recrutamento.validar') return validarRecrutador_(data);
+    if (data.action === 'recrutamento.ranking') return rankingRecrutamento_();
     const nome = limparTexto_(data.nome);
     const whatsapp = soDigitos_(data.whatsapp);
     const instagram = limparTexto_(data.instagram).replace(/^@/,'');
@@ -1729,9 +1985,24 @@ function doPostInscricoes_(e) {
     const claGarantido = cla;
 
     const codigo = 'SL-' + Utilities.getUuid().slice(0,8).toUpperCase();
-    const row = [new Date(), codigo, nome, whatsapp, instagram, claGarantido, interesseCargo, jaJogou, 'Vaga garantida', 'Site', '', hashLoginInscricao_(nome, claGarantido, codigo)];
+    garantirColunasRecrutamento_(inscritos);
+    const refBruto = limparTexto_(data.recrutador || data.ref);
+    let recrutador = '', recrutamento = '', recompensa = '';
+    if (refBruto) {
+      const achado = resolverRecrutador_(inscritos, refBruto);
+      if (!achado) { recrutador = refBruto; recrutamento = 'inválido'; }
+      else if (mesmoRef_(nome, achado.nick) || (achado.whatsapp && telefonesEquivalentes_(achado.whatsapp, whatsapp))) {
+        recrutador = achado.nick; recrutamento = 'autoindicação';
+      } else { recrutador = achado.nick; recrutamento = 'válido'; recompensa = 'pendente'; }
+    }
+    const chaveRecrutamento = recrutamento === 'válido' ? 'recrutamento-' + hashTexto_(whatsapp) : '';
+    const row = [new Date(), codigo, nome, whatsapp, instagram, claGarantido, interesseCargo, jaJogou, 'Vaga garantida', 'Site', '', hashLoginInscricao_(nome, claGarantido, codigo), '', recrutador, recrutamento, recompensa, chaveRecrutamento];
     inscritos.appendRow(row);
-    return json_({ok:true, codigo:codigo, cla:claGarantido || cla, status:'Vaga garantida', membros:contagemInscritos_(inscritos), vagas:vagasRestantes_(), limite:LIMITE_POR_CLA});
+    if (recrutamento === 'válido') {
+      recompensa = pagarRecompensaRecrutamento_(recrutador, chaveRecrutamento);
+      inscritos.getRange(inscritos.getLastRow(), 16).setValue(recompensa);
+    }
+    return json_({ok:true, codigo:codigo, cla:claGarantido || cla, status:'Vaga garantida', recrutador:recrutamento === 'válido' ? recrutador : '', membros:contagemInscritos_(inscritos), vagas:vagasRestantes_(), limite:LIMITE_POR_CLA});
   } catch (err) {
     return json_({ok:false, erro:'Não foi possível concluir agora. Tente novamente.'});
   } finally {
@@ -1802,4 +2073,132 @@ function estadoInscricao_(data, salvar){
     return json_({ok:true, estado:estado});
   }
   return json_({ok:false, erro:'Nick ou código inválido.'});
+}
+
+/* ===== Recrutamento: link pessoal ?ref=<nick> (29/12/2026) =====
+   Colunas novas na aba Inscritos (N-Q), sem mexer nas existentes:
+   N Recrutador | O Recrutamento (válido/inválido/autoindicação)
+   P RecompensaRecrutamento | Q ChaveRecrutamento (idempotência) */
+function normalizarRef_(v){
+  return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().replace(/[^a-z0-9]/g,'');
+}
+function refSemCla_(norm){
+  var clas=['hyuuga','uchiha','senju','uzumaki'];
+  for (var i=0;i<clas.length;i++){
+    if (norm.length>clas[i].length && norm.slice(-clas[i].length)===clas[i])
+      return norm.slice(0,-clas[i].length);
+  }
+  return norm;
+}
+function mesmoRef_(a,b){
+  var x=normalizarRef_(a), y=normalizarRef_(b);
+  return !!x && !!y && (x===y || refSemCla_(x)===refSemCla_(y));
+}
+function hashTexto_(txt){
+  var bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    String(txt||''), Utilities.Charset.UTF_8);
+  return bytes.map(function(b){return ('0'+(b&0xff).toString(16)).slice(-2);}).join('').slice(0,24);
+}
+function garantirColunasRecrutamento_(sheet){
+  var titulos=['Recrutador','Recrutamento','RecompensaRecrutamento','ChaveRecrutamento'];
+  for (var i=0;i<titulos.length;i++){
+    var cel=sheet.getRange(1,14+i);
+    if (!String(cel.getValue()||'').trim()) cel.setValue(titulos[i]);
+  }
+}
+/* Acha o recrutador pelo nick (inscritos ou jogadores), ignorando
+   maiúsculas, espaços, pontuação, acentos e sufixo de clã
+   (ex.: "Roger" casa com "Roger Hyuuga"). */
+function resolverRecrutador_(inscritos, refBruto){
+  var ref=limparTexto_(refBruto);
+  if (!ref || !normalizarRef_(ref)) return null;
+  var achado=null;
+  try {
+    var jogadores=lerJogadores_(planilha_());
+    for (var i=0;i<jogadores.length;i++){
+      if (mesmoRef_(jogadores[i].nick, ref))
+        achado={nick:jogadores[i].nick, whatsapp:jogadores[i].whatsapp||''};
+    }
+  } catch(e) {}
+  if (inscritos.getLastRow()>=2){
+    var rows=inscritos.getRange(2,1,inscritos.getLastRow()-1,4).getValues();
+    for (var j=0;j<rows.length;j++){
+      if (mesmoRef_(rows[j][2], ref)){
+        if (!achado) achado={nick:String(rows[j][2]), whatsapp:String(rows[j][3]||'')};
+        else if (!achado.whatsapp) achado.whatsapp=String(rows[j][3]||'');
+      }
+    }
+  }
+  return achado;
+}
+function validarRecrutador_(data){
+  var sheet=SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+  var achado=resolverRecrutador_(sheet, data.ref || data.recrutador);
+  return json_({ok:true, valido:!!achado, nick:achado?achado.nick:''});
+}
+/* Ranking público: só nick + quantidade, sem dados de recrutados. */
+function rankingRecrutamento_(){
+  var sheet=SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+  garantirColunasRecrutamento_(sheet);
+  var grupos={};
+  if (sheet.getLastRow()>=2){
+    var rows=sheet.getRange(2,14,sheet.getLastRow()-1,2).getValues();
+    rows.forEach(function(r){
+      if (String(r[1]||'').trim().toLowerCase()!=='válido') return;
+      var nick=String(r[0]||'').trim(); if(!nick) return;
+      var chave=refSemCla_(normalizarRef_(nick));
+      if (!grupos[chave]) grupos[chave]={nick:nick,total:0};
+      if (nick.length>grupos[chave].nick.length) grupos[chave].nick=nick;
+      grupos[chave].total++;
+    });
+  }
+  var ranking=Object.keys(grupos).map(function(k){return grupos[k];})
+    .sort(function(a,b){return b.total-a.total || a.nick.localeCompare(b.nick);});
+  return json_({ok:true, ranking:ranking,
+    recompensa:{quantidade:RECRUTAMENTO_RECOMPENSA_QTD, moeda:RECRUTAMENTO_RECOMPENSA_MOEDA}});
+}
+/* Paga a recompensa uma única vez (chave de idempotência no ledger).
+   Moeda não configurada ou recrutador ainda sem ficha de jogador:
+   fica pendente para processarRecompensasRecrutamento(). */
+function pagarRecompensaRecrutamento_(recrutadorNick, chave){
+  if (!RECRUTAMENTO_RECOMPENSA_MOEDA || !COLUNA_SALDO[RECRUTAMENTO_RECOMPENSA_MOEDA])
+    return 'pendente_moeda';
+  try {
+    var ss=planilha_();
+    if (lancamentoPorChave_(ss, chave)) return 'já_paga';
+    var jogadores=lerJogadores_(ss), jogador=null;
+    for (var i=0;i<jogadores.length;i++)
+      if (mesmoRef_(jogadores[i].nick, recrutadorNick)) jogador=jogadores[i];
+    if (!jogador) return 'pendente_jogador';
+    garantirIdJogador_(ss, jogador);
+    lancar_(ss, jogador, RECRUTAMENTO_RECOMPENSA_MOEDA,
+      RECRUTAMENTO_RECOMPENSA_QTD, 'premio',
+      'Recompensa de recrutamento: novo ninja entrou pelo seu link',
+      '', 'recrutamento', chave);
+    return 'paga';
+  } catch(e) { return 'pendente_erro'; }
+}
+/* Editor: paga recompensas pendentes (ex.: depois de configurar a moeda
+   ou de o recrutador ganhar ficha de jogador). Idempotente. */
+function processarRecompensasRecrutamento(){
+  var lock=LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var sheet=SpreadsheetApp.openById(PLANILHA_INSCRICOES_ID).getSheetByName('Inscritos');
+    garantirColunasRecrutamento_(sheet);
+    var pagas=0;
+    if (sheet.getLastRow()>=2){
+      var rows=sheet.getRange(2,14,sheet.getLastRow()-1,4).getValues();
+      rows.forEach(function(r,i){
+        if (String(r[1]||'').trim().toLowerCase()!=='válido') return;
+        if (String(r[2]||'').indexOf('pendente')!==0) return;
+        var chave=String(r[3]||'') || ('recrutamento-linha-'+(i+2));
+        var resultado=pagarRecompensaRecrutamento_(String(r[0]||''), chave);
+        sheet.getRange(i+2,16).setValue(resultado);
+        if (resultado==='paga') pagas++;
+      });
+    }
+    Logger.log('Recompensas de recrutamento pagas agora: '+pagas);
+    return pagas;
+  } finally { lock.releaseLock(); }
 }
