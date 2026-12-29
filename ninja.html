@@ -593,7 +593,7 @@ details.future .tile{padding:14px 10px}
 <div class="tile"><h3>🗡️ Os Sete Espadachins</h3><p>Uma espada lendária por temporada. A primeira: Samehada.</p></div></div></section>
 <section id="perfil"><div class="hero" style="text-align:center"><img class="avatar" id="profilePhoto" alt="Foto do ninja"><h2 id="pname">Ninja</h2>
 <p id="pmeta">☯️ Hyuuga · 🈂️ Gennin · Vila da Folha</p><div class="bar"><i id="pProgBar" style="width:62%"></i></div></div>
-<button type="button" class="btn" id="pubShareMine" style="width:100%;margin-top:12px">📤 Compartilhar minha ficha pública</button>
+<button type="button" class="btn" id="pubShareMine" style="width:100%;margin-top:12px">📤 Compartilhar minha ficha pública</button> <div class="tile" style="margin-top:12px;text-align:left"><h3>🥷 Meu link de recrutamento</h3><p class="small">Cada ninja novo que se inscrever pelo seu link conta como recrutado por você — e você ganha <b>10 Ryos</b> por recruta válido.</p><input type="text" id="refLinkMine" readonly style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:inherit;font-size:13px"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" id="copyRefMine">Copiar meu link</button><a class="btn" id="shareRefMine" href="#" target="_blank" rel="noopener">Recrutar pelo WhatsApp</a></div><p class="small" id="refMineStatus" role="status" aria-live="polite"></p></div>
 <button type="button" class="btn ghost" id="slOnboardingReopen" style="width:100%;margin-top:10px">🧭 Rever o guia de boas-vindas</button>
 <div class="tile" style="margin-top:12px"><h3>📷 Minha foto de ninja</h3><p class="small">Escolha uma imagem do clã ou envie a foto do seu ninja. Ela aparece aqui e no card de boas-vindas.</p><div class="photochoices"><button onclick="choosePhoto('hyuuga')"><img data-clan-img="hyuuga" alt="Hyuuga"><span>☯️ Hyuuga</span></button><button onclick="choosePhoto('uchiha')"><img data-clan-img="uchiha" alt="Uchiha"><span>㊗️ Uchiha</span></button><button onclick="choosePhoto('senju')"><img data-clan-img="senju" alt="Senju"><span>♓ Senju</span></button><button onclick="choosePhoto('uzumaki')"><img data-clan-img="uzumaki" alt="Uzumaki"><span>🌀 Uzumaki</span></button></div><label class="btn" style="display:inline-block;margin-top:10px">Enviar minha foto<input type="file" accept="image/*" hidden onchange="uploadPhoto(this)"></label></div>
 <div class="cathead"><h3 style="margin:0">🃏 Minha coleção</h3><button class="minbtn" onclick="toggleAllCats(this)">Mostrar cards</button></div><div class="catcard"><button class="catbar" onclick="toggleCat(this)"><span>💵 Cards de Ryos</span><span class="catstate">＋ mostrar</span></button><div class="catbody" hidden><div class="collection" data-cat="ryos"></div></div></div>
@@ -2674,4 +2674,43 @@ function fetchJson(url,opts,timeoutMs){
 })();
 </script>
 <!-- SL-EGG:FIM -->
+<script>
+/* Recrutamento: link pessoal no perfil (29/12/2026). O nick vem do
+   perfil carregado (#pname); atualiza quando ele muda. */
+(function(){
+  var base='https://shinobilegacyrpg.github.io/shinobi-legacy-inscricoes/?ref=';
+  function nick(){
+    var el=document.getElementById('pname');
+    var n=el?el.textContent.trim().replace(/\s+/g,' '):'';
+    return (n&&n!=='Ninja')?n:'';
+  }
+  function atualizar(){
+    var n=nick(), input=document.getElementById('refLinkMine'),
+        share=document.getElementById('shareRefMine');
+    if(!input||!share)return;
+    if(!n){input.value='Entre na Área do Ninja para ver seu link.';share.href='#';return;}
+    var link=base+encodeURIComponent(n);
+    input.value=link;
+    var msg='\u{1F977} *Shinobi Legacy \u2014 RPG de Naruto*\n'+
+      'Pr\u00e9-registro aberto! Escolha seu cl\u00e3 \u2014 Hyuuga, Uchiha, Senju ou Uzumaki \u2014 e garanta sua vaga. '+
+      'S\u00e3o s\u00f3 80 vagas, 20 por cl\u00e3, e quem entrar agora ganha um card exclusivo no in\u00edcio. \u{1F447}\n'+link;
+    share.href='https://wa.me/?text='+encodeURIComponent(msg);
+  }
+  var btn=document.getElementById('copyRefMine');
+  if(btn)btn.addEventListener('click',function(){
+    var input=document.getElementById('refLinkMine'),
+        status=document.getElementById('refMineStatus');
+    if(!input||!nick())return;
+    function ok(){if(status)status.textContent='Link copiado! \u{1F4CB}';}
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(input.value).then(ok,function(){input.select();});
+    else input.select();
+  });
+  var pname=document.getElementById('pname');
+  if(pname&&window.MutationObserver)
+    new MutationObserver(atualizar).observe(pname,{childList:true,characterData:true,subtree:true});
+  atualizar();
+  setInterval(atualizar,3000);
+})();
+</script>
 </body></html>

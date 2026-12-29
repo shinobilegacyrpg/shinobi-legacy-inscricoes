@@ -1270,6 +1270,11 @@
                 <input type="text" id="instagram" name="instagram" autocomplete="off" maxlength="40" placeholder="@seu.usuario" />
               </div>
               <div class="field">
+                <label for="recrutador">Quem te indicou? <span class="opt">(opcional)</span></label>
+                <input type="text" id="recrutador" name="recrutador" autocomplete="off" maxlength="60" placeholder="Nick de quem te convidou" />
+                <p class="privacy" id="refHint" hidden></p>
+              </div>
+              <div class="field">
                 <label for="cla">Clã escolhido</label>
                 <select id="cla" name="cla"></select>
                 <p class="err" id="err-cla">Escolha um clã.</p>
@@ -1321,6 +1326,15 @@
               <div class="lbl">Seu código de login da Área do Ninja</div>
               <div class="code" id="doneCode">SL-00000000</div>
               <button class="btn btn-ghost" type="button" id="copyCode">Copiar código</button> <button class="btn btn-red" type="button" id="enterNinja">Entrar na Área do Ninja ⚔️</button>
+            </div>
+            <div class="code-box" id="doneRefBox">
+              <div class="lbl">Seu link de recrutamento</div>
+              <p class="next" style="margin:.4rem 0">Manda esse link para quem você quer trazer: cada ninja novo que se inscrever por ele conta como recrutado por você — e você ganha <b>10 Ryos</b> por recruta válido.</p>
+              <input type="text" id="doneRefLink" readonly style="width:100%;box-sizing:border-box;padding:.7rem;border-radius:.6rem;border:1px solid var(--line);background:rgba(0,0,0,.35);color:inherit;font-size:.85rem" />
+              <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem">
+                <button class="btn btn-ghost" type="button" id="copyRefLink">Copiar meu link</button>
+                <a class="btn btn-wa" id="shareRefWhats" href="#" target="_blank" rel="noopener">Recrutar pelo WhatsApp</a>
+              </div>
             </div>
             <div class="reward-mini" id="doneReward">
               <b>Sua recompensa de pré-registro está reservada:</b>
@@ -2105,6 +2119,38 @@
   });
   document.getElementById("nome").addEventListener("input", function(){ hideErr("nome"); });
 
+  /* ===== recrutamento: link pessoal ?ref=<nick> (29/12/2026) ===== */
+  function linkRecrutamento(nick){
+    return "https://shinobilegacyrpg.github.io/shinobi-legacy-inscricoes/?ref=" +
+      encodeURIComponent(String(nick || "").trim().replace(/\s+/g, " "));
+  }
+  function mensagemRecrutamento(nick){
+    return "\u{1F977} *Shinobi Legacy \u2014 RPG de Naruto*\n" +
+      "Pr\u00e9-registro aberto! Escolha seu cl\u00e3 \u2014 Hyuuga, Uchiha, Senju ou Uzumaki \u2014 e garanta sua vaga. " +
+      "S\u00e3o s\u00f3 80 vagas, 20 por cl\u00e3, e quem entrar agora ganha um card exclusivo no in\u00edcio. \u{1F447}\n" +
+      linkRecrutamento(nick);
+  }
+  (function lerRef(){
+    try {
+      var ref = new URLSearchParams(location.search).get("ref");
+      if (!ref || !ref.trim()) return;
+      ref = ref.trim().replace(/\s+/g, " ").slice(0, 60);
+      var campo = document.getElementById("recrutador");
+      if (campo && !campo.value) campo.value = ref;
+      fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "recrutamento.validar", ref: ref })
+      }).then(function(r){ return r.json(); }).then(function(res){
+        var hint = document.getElementById("refHint");
+        if (res && res.ok && res.valido && hint){
+          hint.textContent = "\u{1F343} Voc\u00ea foi convidado por " + res.nick + ".";
+          hint.hidden = false;
+        }
+      }).catch(function(){});
+    } catch(e){}
+  })();
+
   function showErr(id){
     var e = document.getElementById("err-" + id);
     if (e) e.classList.add("show");
@@ -2161,6 +2207,11 @@
       : "<b>" + escapeHtml(nome) + "</b>, seu pré-registro no <b>Clã " + escapeHtml(clan.name) + "</b> foi confirmado. Sua vaga está garantida para a estreia em fevereiro de 2027.";
     document.getElementById("doneAbility").innerHTML = abilityHtml(clan);
     document.getElementById("doneCode").textContent = res.codigo || "—";
+    var refLink = linkRecrutamento(nome);
+    var refInput = document.getElementById("doneRefLink");
+    if (refInput) refInput.value = refLink;
+    var refShare = document.getElementById("shareRefWhats");
+    if (refShare) refShare.href = "https://wa.me/?text=" + encodeURIComponent(mensagemRecrutamento(nome));
     window.__slReg={nick:nome,clan:clan.name,codigo:res.codigo||""};
     if(res.codigo&&window.slHash){slHash(nome,clan.name,res.codigo).then(function(h){try{localStorage.setItem("shinobiLegacyLogin",JSON.stringify({nick:nome,clan:clan.name,hash:h}))}catch(e){}})}
     document.getElementById("doneReward").style.display = wait ? "none" : "";
@@ -2185,6 +2236,15 @@
     if (navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(code).then(ok, function(){});
     }
+  });
+
+  document.getElementById("copyRefLink").addEventListener("click", function(){
+    var input = document.getElementById("doneRefLink");
+    var btn = this;
+    function ok(){ btn.textContent = "Link copiado \u2713"; setTimeout(function(){ btn.textContent = "Copiar meu link"; }, 2200); }
+    if (navigator.clipboard && navigator.clipboard.writeText && input){
+      navigator.clipboard.writeText(input.value).then(ok, function(){ input.select(); });
+    } else if (input){ input.select(); }
   });
 
   /* contador em tempo real: busca as vagas ao abrir e a cada 30s */
@@ -2232,7 +2292,8 @@
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         nome: nome, whatsapp: fone, instagram: insta,
-        cla: selected, jaJogou: jaJogou, interesseCargo: interesseCargo
+        cla: selected, jaJogou: jaJogou, interesseCargo: interesseCargo,
+        recrutador: (document.getElementById("recrutador") || {}).value || ""
       })
     }).then(function(r){ return r.json(); }).then(function(res){
       btn.disabled = false;
