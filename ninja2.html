@@ -301,12 +301,13 @@ details.book[open] summary::after{content:"－"}
 
 /* ===== 2.0 ÉPICA — camada de animação (não altera funções) ===== */
 :root{--epic:cubic-bezier(.16,1,.3,1)}
-#bg{animation:bgBreath 14s ease-in-out infinite alternate}
-@keyframes bgBreath{from{filter:brightness(.92) saturate(1)}to{filter:brightness(1.12) saturate(1.18)}}
+/* fundo parado: sem filter animado em tela cheia (performance no celular) */
 #moon{width:54px;height:54px;top:196px;right:-24px;opacity:.5;will-change:transform;
  box-shadow:0 0 70px 22px rgba(240,223,174,.34),0 0 140px 60px rgba(242,167,187,.14);
  animation:moonGlow 5.5s ease-in-out infinite alternate}
-@keyframes moonGlow{from{filter:brightness(.94)}to{filter:brightness(1.14)}}
+@keyframes moonGlow{from{opacity:.42}to{opacity:.58}}
+section.screen{padding-bottom:120px}
+#toast,#charToast{pointer-events:none}
 #skyline{will-change:transform;opacity:.62}
 .petal{box-shadow:0 0 8px rgba(242,167,187,.55)}
 .chakra-dot{position:fixed;bottom:-12px;z-index:0;border-radius:50%;pointer-events:none;
