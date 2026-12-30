@@ -1,11 +1,11 @@
-/* Shinobi Legacy — service worker do pré-registro.
-   Navegação: rede primeiro (contadores/formulário sempre atuais),
-   com a página em cache como reserva offline.
-   Arquivos estáticos do próprio site: cache primeiro. */
+/* Shinobi Legacy — service worker (pré-registro + Área do Ninja 2.0).
+   Navegação/HTML e JSON (avisos): rede primeiro, cache só como reserva
+   offline — avisos nunca congelam. Assets .b64 (personagens/vozes):
+   cache primeiro, carregados sob demanda por área. */
 "use strict";
 
-var CACHE = "shinobi-legacy-v2";
-var PRECACHE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+var CACHE = "shinobi-legacy-v3";
+var PRECACHE = ["./", "index.html", "ninja2.html", "manifest.webmanifest", "manifest-ninja2.webmanifest"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
@@ -28,9 +28,14 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET") return;
   var url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // fontes/endpoint: rede direto
+  if (url.origin !== self.location.origin) return;
 
-  if (req.mode === "navigate" || url.pathname.endsWith(".html")) {
+  var networkFirst = req.mode === "navigate" ||
+    url.pathname.endsWith(".html") ||
+    url.pathname.endsWith(".json") ||
+    url.pathname.endsWith(".webmanifest");
+
+  if (networkFirst) {
     event.respondWith(
       fetch(req).then(function (res) {
         var copy = res.clone();
