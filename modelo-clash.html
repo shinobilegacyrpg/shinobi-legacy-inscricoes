@@ -1,0 +1,204 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Shinobi Legacy — Modelo Arena</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--ink:#17233b;--orange:#ff7a1a;--gold:#ffc21c;--blue:#1b6fd1;--green:#35b558;--pink:#ff8fb3}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0e2a4a;color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0}
+.phone{max-width:430px;margin:0 auto;min-height:100dvh;position:relative;overflow:hidden;background:linear-gradient(180deg,#7ec8f7 0,#bfe8ff 34%,#e8f7ff 55%,#8fd07a 56%,#5da84e 100%)}
+.screen{display:none;min-height:100dvh;padding:14px 16px 104px;animation:in .35s ease both}
+.screen.on{display:block}@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* HUD */
+.hud{display:flex;align-items:center;gap:8px}
+.who{display:flex;align-items:center;gap:8px;background:rgba(10,30,60,.55);color:#fff;border-radius:16px;padding:6px 12px 6px 6px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.avatar{width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#a78bfa,#6d28d9);display:grid;place-items:center;font-size:23px;border:2px solid #fff}
+.who b{font-size:14px;display:block;line-height:1.1}.who span{font-size:11px;opacity:.9}
+.currencies{margin-left:auto;display:flex;flex-direction:column;gap:5px}
+.cur{display:flex;align-items:center;gap:5px;background:rgba(10,30,60,.55);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:4px 10px 4px 5px;font-variant-numeric:tabular-nums}
+.cur i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--gold)}
+.cur.k i{background:#7dd3fc}
+/* season */
+.season{margin-top:12px;background:rgba(255,255,255,.92);border-radius:18px;padding:10px 14px;box-shadow:0 4px 0 rgba(0,0,0,.18);display:flex;align-items:center;gap:12px}
+.season .ic{font-size:30px}.season b{font-size:14px}.season span{display:block;font-size:12px;color:#5b6b82}
+.bar{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:6px;width:170px}
+.bar i{display:block;height:100%;width:62%;border-radius:99px;background:linear-gradient(90deg,var(--pink),var(--orange));animation:fill 1.2s ease both}
+@keyframes fill{from{width:0}to{width:62%}}
+.season .lvl{margin-left:auto;text-align:center;background:var(--gold);border-radius:12px;padding:6px 10px;font-weight:900;box-shadow:0 3px 0 #c78f00}
+.season .lvl small{display:block;font-size:10px;font-weight:700}
+/* stage */
+.stage{position:relative;margin-top:14px;height:300px}
+.mountain{position:absolute;left:50%;transform:translateX(-50%);bottom:74px;width:330px;height:170px;background:linear-gradient(180deg,#d9b48c,#b98a5e);clip-path:polygon(8% 100%,22% 18%,38% 6%,62% 6%,78% 18%,92% 100%);opacity:.95}
+.faces{position:absolute;left:50%;transform:translateX(-50%);bottom:168px;font-size:26px;letter-spacing:14px;filter:grayscale(.4);opacity:.75}
+.island{position:absolute;left:50%;transform:translateX(-50%);bottom:6px;width:340px;height:128px;background:radial-gradient(ellipse at 50% 32%,#a7e08b 0 46%,#6fbf57 47% 68%,#4c8f3e 69%);border-radius:50%;box-shadow:0 18px 24px rgba(20,60,20,.35)}
+.path{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;width:54px;height:104px;background:linear-gradient(180deg,#f3d9a4,#e5c07c);clip-path:polygon(38% 0,62% 0,100% 100%,0 100%)}
+.house{position:absolute;font-size:44px;filter:drop-shadow(0 4px 3px rgba(0,0,0,.25))}
+.torii{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;font-size:52px;filter:drop-shadow(0 4px 3px rgba(0,0,0,.3))}
+.hero{position:absolute;left:50%;transform:translateX(-50%);bottom:34px;font-size:64px;animation:bob 2.2s ease-in-out infinite;filter:drop-shadow(0 6px 5px rgba(0,0,0,.3))}
+@keyframes bob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-7px)}}
+.sakura{position:absolute;font-size:40px}
+.stage .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:-4px;background:rgba(10,30,60,.72);color:#fff;font-weight:800;font-size:13px;padding:6px 14px;border-radius:999px;white-space:nowrap}
+.petal{position:absolute;top:-10px;font-size:14px;animation:fall linear infinite;opacity:.9;pointer-events:none}
+@keyframes fall{to{transform:translateY(340px) rotate(300deg)}}
+/* chests */
+.chests{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:20px}
+.chest{background:rgba(255,255,255,.92);border-radius:16px;padding:10px 4px;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.chest .ic{font-size:30px}.chest b{display:block;font-size:11px;margin-top:2px}.chest span{font-size:11px;color:#5b6b82;font-weight:700}
+.chest.ready{outline:3px solid var(--gold);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{transform:scale(1.04)}}
+/* big button */
+.big{display:block;width:78%;margin:18px auto 0;padding:18px;border-radius:20px;background:linear-gradient(180deg,#ffb03a,#ff7a1a);color:#fff;font-size:26px;font-weight:900;letter-spacing:.06em;box-shadow:0 6px 0 #c65300,0 12px 20px rgba(0,0,0,.25);text-shadow:0 2px 0 rgba(0,0,0,.2)}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #c65300}
+.big small{display:block;font-size:12px;font-weight:700;letter-spacing:.02em;opacity:.95}
+.quick{display:flex;gap:8px;margin-top:14px}
+.quick button{flex:1;background:rgba(255,255,255,.92);border-radius:16px;padding:11px 4px;font-weight:800;font-size:13px;box-shadow:0 4px 0 rgba(0,0,0,.18);color:var(--ink)}
+/* inner screens */
+h2.title{font-size:26px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.25);margin:8px 2px 4px}
+p.sub{color:#eaf6ff;font-size:13px;font-weight:600;margin:0 2px 14px;text-shadow:0 1px 0 rgba(0,0,0,.2)}
+.seg{display:flex;background:rgba(10,30,60,.45);border-radius:14px;padding:4px;gap:4px;margin-bottom:14px}
+.seg button{flex:1;padding:10px;border-radius:11px;font-weight:800;color:#fff;font-size:14px;background:transparent}
+.seg button.on{background:#fff;color:var(--ink)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item{background:#fff;border-radius:18px;padding:14px;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.item .ic{font-size:42px}.item b{display:block;font-size:14px;margin:6px 0 2px}.item span{font-size:12px;color:#5b6b82}
+.price{margin-top:10px;width:100%;padding:10px;border-radius:12px;background:linear-gradient(180deg,#ffb03a,#ff7a1a);color:#fff;font-weight:900;box-shadow:0 3px 0 #c65300}
+.price:disabled{background:#cbd5e1;box-shadow:0 3px 0 #94a3b8;color:#64748b}
+.card{background:linear-gradient(165deg,#2b3a5e,#17233b);color:#fff;border-radius:18px;padding:14px;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.3);border:2px solid #ffffff33}
+.card .ic{font-size:46px}.card b{display:block;margin:6px 0 2px;font-size:14px}.card span{font-size:12px;opacity:.8}
+.card .rar{margin-top:8px;display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:900;background:var(--gold);color:#5c4300}
+.card.locked{opacity:.55;filter:grayscale(.7)}
+.list{display:flex;flex-direction:column;gap:10px}
+.row{background:#fff;border-radius:18px;padding:14px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.row .ic{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;background:#eef4ff}
+.row b{display:block;font-size:15px}.row span{font-size:12px;color:#5b6b82}
+.row .right{margin-left:auto;font-weight:900;text-align:right;font-size:13px}
+.profile-card{background:linear-gradient(160deg,#fff,#ffeef4);border-radius:24px;padding:20px;text-align:center;box-shadow:0 5px 0 rgba(0,0,0,.2)}
+.profile-card .avatar{width:84px;height:84px;border-radius:24px;font-size:46px;margin:0 auto}
+.profile-card h3{font-size:22px;margin-top:10px}.profile-card p{color:#5b6b82;font-size:13px;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.stat{background:#f1f5f9;border-radius:14px;padding:10px 4px}.stat b{display:block;font-size:17px}.stat span{font-size:11px;color:#5b6b82;font-weight:700}
+.copy{margin-top:14px;width:100%;padding:14px;border-radius:14px;background:var(--green);color:#fff;font-weight:900;box-shadow:0 4px 0 #237a3c}
+/* tabs */
+.tabs{position:absolute;left:0;right:0;bottom:0;background:rgba(13,38,71,.96);display:flex;padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:20}
+.tabs button{flex:1;background:transparent;color:#bcd7f5;font-size:11px;font-weight:800;padding:6px 0;border-radius:14px}
+.tabs button .ic{display:block;font-size:23px;margin-bottom:2px}
+.tabs button.on{color:#fff;background:rgba(255,255,255,.14)}
+.tabs button.home .ic{width:52px;height:52px;margin:-26px auto 2px;border-radius:18px;background:linear-gradient(180deg,#ffb03a,#ff7a1a);display:grid;place-items:center;font-size:27px;box-shadow:0 4px 0 #c65300;border:3px solid #0d2647}
+.toast{position:absolute;left:50%;transform:translateX(-50%) translateY(20px);bottom:108px;background:#17233b;color:#fff;font-weight:800;font-size:14px;padding:12px 18px;border-radius:14px;opacity:0;pointer-events:none;transition:.3s;z-index:30;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<div class="phone">
+
+<!-- INÍCIO -->
+<section class="screen on" id="s-inicio">
+  <div class="hud">
+    <div class="who"><div class="avatar">☯️</div><div><b>Roger Hyuuga</b><span>🈂️ Gennin · Hyuuga</span></div></div>
+    <div class="currencies">
+      <div class="cur"><i>🪙</i>5.000</div>
+      <div class="cur k"><i>💎</i>1.000</div>
+    </div>
+  </div>
+  <div class="season"><div class="ic">🌸</div><div><b>Temporada 1 · Sakura</b><span>Começa 01/02/2027</span><div class="bar"><i></i></div></div><div class="lvl"><small>PATENTE</small>62%</div></div>
+
+  <div class="stage" id="stage">
+    <div class="mountain"></div><div class="faces">🗿🗿🗿🗿</div>
+    <div class="island"></div><div class="path"></div>
+    <div class="torii">⛩️</div>
+    <div class="house" style="left:26px;bottom:66px">🏠</div>
+    <div class="house" style="right:26px;bottom:66px">🏯</div>
+    <div class="sakura" style="left:8px;bottom:104px">🌸</div>
+    <div class="sakura" style="right:8px;bottom:104px">🌸</div>
+    <div class="hero">🥷</div>
+    <div class="tag">🍃 Vila da Folha · 🏆 100 Troféus</div>
+  </div>
+
+  <div class="chests">
+    <div class="chest ready"><div class="ic">🎁</div><b>Baú diário</b><span>Pronto!</span></div>
+    <div class="chest"><div class="ic">📜</div><b>Pergaminho</b><span>2h 14m</span></div>
+    <div class="chest"><div class="ic">🧰</div><b>Kit Ninja</b><span>5h 40m</span></div>
+    <div class="chest"><div class="ic">🏆</div><b>Baú Elite</b><span>1d 3h</span></div>
+  </div>
+
+  <button class="big" onclick="go('missoes')">⚔️ MISSÕES<small>Próxima missão em breve · Temporada 1</small></button>
+  <div class="quick">
+    <button onclick="toast('🏆 Ranking da Vila em breve')">🏆 Ranking</button>
+    <button onclick="go('perfil')">🥷 Meu link · +10</button>
+    <button onclick="toast('📚 Biblioteca de regras')">📚 Regras</button>
+  </div>
+</section>
+
+<!-- LOJA -->
+<section class="screen" id="s-loja">
+  <h2 class="title">🛒 Mercado da Vila</h2><p class="sub">Saldo: 🪙 5.000 Ryos · 💎 1.000 Kessho</p>
+  <div class="seg"><button class="on">Ryos</button><button onclick="toast('💎 Loja de Kessho')">Kessho</button><button onclick="toast('🏆 Loja do Vale')">Vale</button></div>
+  <div class="grid">
+    <div class="item"><div class="ic">💣</div><b>Bomba de Fumaça</b><span>Kit Ninja Básico</span><button class="price" onclick="buy(this,'Bomba de Fumaça')">🪙 200</button></div>
+    <div class="item"><div class="ic">🪡</div><b>Senbons</b><span>Kit Ninja Básico</span><button class="price" onclick="buy(this,'Senbons')">🪙 200</button></div>
+    <div class="item"><div class="ic">🌽</div><b>Pamonha</b><span>Kit Médico</span><button class="price" onclick="buy(this,'Pamonha')">🪙 250</button></div>
+    <div class="item"><div class="ic">⭐</div><b>Shurikens</b><span>Kit Ninja Básico</span><button class="price" disabled>✓ Obtido</button></div>
+  </div>
+</section>
+
+<!-- CARDS -->
+<section class="screen" id="s-cards">
+  <h2 class="title">🃏 Meus Cards</h2><p class="sub">Coleção do clã Hyuuga · item único por jogador</p>
+  <div class="grid">
+    <div class="card"><div class="ic">☯️</div><b>Byakugan</b><span>Ativação Hyuuga</span><br><span class="rar">CLÃ</span></div>
+    <div class="card"><div class="ic">🌀</div><b>Kaiten</b><span>Defesa absoluta</span><br><span class="rar">RARO</span></div>
+    <div class="card"><div class="ic">👊</div><b>Jūken</b><span>Punho suave</span><br><span class="rar">COMUM</span></div>
+    <div class="card locked"><div class="ic">🔒</div><b>Card misterioso</b><span>Pré-registro</span><br><span class="rar">EXCLUSIVO</span></div>
+  </div>
+</section>
+
+<!-- CLÃS -->
+<section class="screen" id="s-clas">
+  <h2 class="title">☯️ Clãs da Vila</h2><p class="sub">20 vagas por clã · 80 no total</p>
+  <div class="list">
+    <div class="row"><div class="ic">☯️</div><div><b>Hyuuga</b><span>Byakugan · Vento</span></div><div class="right">17/20<br><span style="color:#35b558">Seu clã</span></div></div>
+    <div class="row"><div class="ic">㊗️</div><div><b>Uchiha</b><span>Sharingan · Fogo</span></div><div class="right">19/20</div></div>
+    <div class="row"><div class="ic">♓</div><div><b>Senju</b><span>Regeneração · Terra e Água</span></div><div class="right">20/20</div></div>
+    <div class="row"><div class="ic">🌀</div><div><b>Uzumaki</b><span>Selamento · Vento</span></div><div class="right">19/20</div></div>
+  </div>
+</section>
+
+<!-- PERFIL -->
+<section class="screen" id="s-perfil">
+  <h2 class="title">👤 Perfil Ninja</h2><p class="sub">Sua ficha na Vila da Folha</p>
+  <div class="profile-card">
+    <div class="avatar">☯️</div><h3>Roger Hyuuga</h3><p>🈂️ Gennin · Clã Hyuuga · Vento</p>
+    <div class="stats">
+      <div class="stat"><b>5.000</b><span>Ryos</span></div>
+      <div class="stat"><b>1.000</b><span>Kessho</span></div>
+      <div class="stat"><b>100</b><span>Troféus</span></div>
+    </div>
+    <button class="copy" onclick="copyLink()">🥷 Copiar meu link de recrutamento</button>
+    <p style="margin-top:10px">+10 Ryos por recruta válido</p>
+  </div>
+</section>
+
+<nav class="tabs">
+  <button data-t="loja" onclick="go('loja')"><span class="ic">🛒</span>Loja</button>
+  <button data-t="cards" onclick="go('cards')"><span class="ic">🃏</span>Cards</button>
+  <button data-t="inicio" class="home on" onclick="go('inicio')"><span class="ic">🍃</span>Início</button>
+  <button data-t="clas" onclick="go('clas')"><span class="ic">☯️</span>Clãs</button>
+  <button data-t="perfil" onclick="go('perfil')"><span class="ic">👤</span>Perfil</button>
+</nav>
+<div class="toast" id="toast"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+let AC;function beep(f=660,d=.07){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.12,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+function go(id){beep(id==='inicio'?880:660);
+  if(id==='missoes'){toast('⚔️ Missões abrem na Temporada 1');return}
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));
+  window.scrollTo(0,0)}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
+function buy(btn,name){beep(990,.12);btn.disabled=true;btn.textContent='✓ Obtido';toast('🎉 '+name+' entrou na sua coleção!')}
+function copyLink(){beep(990,.12);const link='https://shinobilegacyrpg.github.io/shinobi-legacy-inscricoes/?ref=Roger%20Hyuuga';
+  if(navigator.clipboard)navigator.clipboard.writeText(link).catch(()=>{});
+  toast('🥷 Link copiado! +10 Ryos por recruta')}
+/* pétalas */
+const stage=$('#stage');for(let i=0;i<10;i++){const p=document.createElement('span');p.className='petal';p.textContent='🌸';p.style.left=(Math.random()*92)+'%';p.style.animationDuration=(5+Math.random()*5)+'s';p.style.animationDelay=(-Math.random()*8)+'s';stage.appendChild(p)}
+/* tela inicial por parâmetro ?tela=loja */
+const q=new URLSearchParams(location.search).get('tela');if(q&&document.getElementById('s-'+q))go(q);
+</script></body></html>
