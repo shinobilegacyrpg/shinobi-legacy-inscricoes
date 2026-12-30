@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b2340">
+<title>Shinobi Legacy — Vila 3D (prévia)</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#12172e;color:#fff}
+#app{position:relative;max-width:430px;margin:0 auto;height:100dvh;min-height:560px;overflow:hidden;background:linear-gradient(180deg,#2b3a6e 0%,#7a5a8e 34%,#e8907c 55%,#f7c08a 66%,#5d8a52 82%,#476b3f 100%)}
+canvas#vila{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas#vila:active{cursor:grabbing}
+canvas#petalas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* HUD */
+#hud{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 14px 0;display:flex;align-items:flex-start;gap:10px;z-index:5;pointer-events:none}
+#perfil{display:flex;align-items:center;gap:9px;background:rgba(16,20,42,.55);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 14px 5px 5px}
+#avatar{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c9b8ff,#6d5bd0 70%);display:grid;place-items:center;font-size:19px;border:2px solid #ffd9a0}
+#perfil b{font-size:14px;display:block;line-height:1.1}
+#perfil small{font-size:11px;opacity:.85}
+#saldos{margin-left:auto;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.saldo{background:rgba(16,20,42,.55);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.saldo i{font-style:normal;margin-right:5px}
+#titulo{position:absolute;top:calc(74px + env(safe-area-inset-top));left:0;right:0;text-align:center;z-index:4;pointer-events:none;text-shadow:0 2px 14px rgba(20,16,50,.55)}
+#titulo h1{margin:0;font-size:21px;letter-spacing:.14em;font-weight:800}
+#titulo p{margin:2px 0 0;font-size:12px;opacity:.92}
+/* rótulos dos lugares */
+.rotulo{position:absolute;z-index:6;transform:translate(-50%,-100%);background:rgba(14,18,40,.78);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);transition:background .15s}
+.rotulo:active{background:#e8734a}
+.rotulo::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:rgba(14,18,40,.78)}
+.rotulo .pin{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+/* controles */
+#controles{position:absolute;right:12px;bottom:118px;z-index:7;display:flex;flex-direction:column;gap:8px}
+#controles button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(16,20,42,.62);backdrop-filter:blur(8px);color:#fff;font-size:18px;cursor:pointer}
+#controles button:active{background:#e8734a}
+#dica{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);z-index:5;background:rgba(16,20,42,.5);border-radius:999px;padding:6px 14px;font-size:12px;white-space:nowrap;pointer-events:none;transition:opacity .6s}
+/* folha do lugar */
+#folha{position:absolute;left:12px;right:12px;bottom:104px;z-index:8;background:rgba(18,22,48,.92);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:16px 18px;transform:translateY(24px);opacity:0;pointer-events:none;transition:.28s cubic-bezier(.2,.9,.3,1.2)}
+#folha.aberta{transform:none;opacity:1;pointer-events:auto}
+#folha h2{margin:0 0 4px;font-size:19px}
+#folha p{margin:0 0 12px;font-size:13.5px;line-height:1.45;opacity:.92}
+#folha .linha{display:flex;gap:10px}
+#entrar{flex:1;border:0;border-radius:14px;padding:13px;font-size:15px;font-weight:800;color:#fff;background:linear-gradient(90deg,#e8734a,#e85d8a);cursor:pointer}
+#fechar{border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;border-radius:14px;padding:13px 16px;font-size:14px;cursor:pointer}
+/* abas */
+#abas{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9;display:flex;background:rgba(14,18,40,.82);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:6px}
+#abas button{flex:1;border:0;background:transparent;color:#cfd6ff;font-size:11.5px;font-weight:700;padding:7px 0 6px;border-radius:16px;cursor:pointer}
+#abas button span{display:block;font-size:19px;margin-bottom:1px}
+#abas button.ativa{background:linear-gradient(180deg,#f0834f,#e85d8a);color:#fff}
+/* fallback 2D */
+#fallback{position:absolute;inset:0;z-index:3;display:none;padding:150px 22px 120px;background:linear-gradient(180deg,#2b3a6e,#e8907c 70%,#3d5a44)}
+#fallback h2{text-align:center;margin:0 0 6px;font-size:20px}
+#fallback p{text-align:center;font-size:13px;opacity:.92;margin:0 0 20px}
+#fallback .grade{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#fallback .grade button{border:1px solid rgba(255,255,255,.3);background:rgba(16,20,42,.6);color:#fff;border-radius:18px;padding:20px 10px;font-size:16px;font-weight:800;cursor:pointer}
+#fallback .grade button span{display:block;font-size:28px;margin-bottom:6px}
+body.sem3d #fallback{display:block}
+body.sem3d canvas#vila,body.sem3d .rotulo,body.sem3d #dica,body.sem3d #btnZoomMais,body.sem3d #btnZoomMenos{display:none}
+@media (prefers-reduced-motion:reduce){#folha{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="vila" aria-label="Vila da Folha em 3D. Arraste para girar e toque nos lugares."></canvas>
+  <canvas id="petalas"></canvas>
+
+  <div id="hud">
+    <div id="perfil"><div id="avatar">☯️</div><div><b>Roger Hyuuga</b><small>🈂️ Gennin · Hyuuga</small></div></div>
+    <div id="saldos">
+      <div class="saldo"><i>🪙</i>5.000</div>
+      <div class="saldo"><i>💎</i>1.000</div>
+      <div class="saldo"><i>🏆</i>100</div>
+    </div>
+  </div>
+  <div id="titulo"><h1>🍃 VILA DA FOLHA</h1><p>Temporada 1 · Sakura — 1º de fevereiro</p></div>
+
+  <div id="rotulos"></div>
+
+  <div id="fallback">
+    <h2>🍃 Vila da Folha</h2>
+    <p>Modo simples ligado. Toque em um lugar:</p>
+    <div class="grade" id="gradeFallback"></div>
+  </div>
+
+  <div id="dica">👆 Arraste para girar · pinça para zoom</div>
+
+  <div id="controles">
+    <button id="btn3d" title="Ligar/desligar 3D" aria-label="Ligar ou desligar o 3D">🧊</button>
+    <button id="btnZoomMais" aria-label="Aproximar">＋</button>
+    <button id="btnZoomMenos" aria-label="Afastar">－</button>
+  </div>
+
+  <div id="folha" role="dialog" aria-live="polite">
+    <h2 id="folhaTitulo"></h2>
+    <p id="folhaTexto"></p>
+    <div class="linha"><button id="entrar">Entrar</button><button id="fechar">Fechar</button></div>
+  </div>
+
+  <nav id="abas"></nav>
+</div>
+
+<script>
+"use strict";
+/* Vila 3D leve: renderizador 3D próprio em Canvas (sem biblioteca, sem download).
+   Geometria low-poly cel-shading: faces chapadas + contorno, ordenadas por profundidade. */
+const cv=document.getElementById('vila'),ctx=cv.getContext('2d');
+const app=document.getElementById('app');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=app.clientWidth;H=app.clientHeight;
+  for(const c of [cv,document.getElementById('petalas')]){c.width=W*DPR;c.height=H*DPR;}
+  ctx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);resize();
+
+/* ---------- geometria ---------- */
+const faces=[]; // {pts:[[x,y,z]..],cor,contorno}
+function face(pts,cor,semContorno){faces.push({pts,cor,semContorno});}
+function caixa(cx,cz,w,d,h,cor,corTopo,y0=0,semTopo=false){
+  const x1=cx-w/2,x2=cx+w/2,z1=cz-d/2,z2=cz+d/2,y1=y0,y2=y0+h;
+  face([[x1,y1,z2],[x2,y1,z2],[x2,y2,z2],[x1,y2,z2]],cor);
+  face([[x2,y1,z1],[x1,y1,z1],[x1,y2,z1],[x2,y2,z1]],cor);
+  face([[x2,y1,z2],[x2,y1,z1],[x2,y2,z1],[x2,y2,z2]],cor);
+  face([[x1,y1,z1],[x1,y1,z2],[x1,y2,z2],[x1,y2,z1]],cor);
+  if(!semTopo)face([[x1,y2,z1],[x2,y2,z1],[x2,y2,z2],[x1,y2,z2]],corTopo||cor);
+}
+function telhado(cx,cz,w,d,yBase,alt,cor){ // pirâmide
+  const x1=cx-w/2,x2=cx+w/2,z1=cz-d/2,z2=cz+d/2,topo=[cx,yBase+alt,cz];
+  face([[x1,yBase,z2],[x2,yBase,z2],topo],cor);
+  face([[x2,yBase,z1],[x1,yBase,z1],topo],cor);
+  face([[x2,yBase,z2],[x2,yBase,z1],topo],cor);
+  face([[x1,yBase,z1],[x1,yBase,z2],topo],cor);
+}
+function telhadoDuasAguas(cx,cz,w,d,yBase,alt,cor){
+  const x1=cx-w/2,x2=cx+w/2,z1=cz-d/2,z2=cz+d/2;
+  face([[x1,yBase,z2],[x2,yBase,z2],[x2,yBase+alt,cz],[x1,yBase+alt,cz]],cor);
+  face([[x2,yBase,z1],[x1,yBase,z1],[x1,yBase+alt,cz],[x2,yBase+alt,cz]],cor);
+  face([[x2,yBase,z2],[x2,yBase,z1],[x2,yBase+alt,cz]],cor);
+  face([[x1,yBase,z1],[x1,yBase,z2],[x1,yBase+alt,cz]],cor);
+}
+function cilindro(cx,cz,r,h,cor,seg=8,y0=0){
+  for(let i=0;i<seg;i++){const a1=i/seg*Math.PI*2,a2=(i+1)/seg*Math.PI*2;
+    face([[cx+Math.cos(a1)*r,y0,cz+Math.sin(a1)*r],[cx+Math.cos(a2)*r,y0,cz+Math.sin(a2)*r],
+          [cx+Math.cos(a2)*r,y0+h,cz+Math.sin(a2)*r],[cx+Math.cos(a1)*r,y0+h,cz+Math.sin(a1)*r]],cor);}
+  const topo=[];for(let i=0;i<seg;i++){const a=i/seg*Math.PI*2;topo.push([cx+Math.cos(a)*r,y0+h,cz+Math.sin(a)*r]);}
+  face(topo,cor);
+}
+function esfera(cx,cy,cz,r,cor){
+  const lat=5,lon=8;
+  for(let i=0;i<lat;i++){const p1=i/lat*Math.PI,p2=(i+1)/lat*Math.PI;
+    for(let j=0;j<lon;j++){const t1=j/lon*Math.PI*2,t2=(j+1)/lon*Math.PI*2;
+      const P=(p,t)=>[cx+r*Math.sin(p)*Math.cos(t),cy+r*Math.cos(p),cz+r*Math.sin(p)*Math.sin(t)];
+      face([P(p1,t1),P(p1,t2),P(p2,t2),P(p2,t1)],cor,true);}}
+}
+function arvore(x,z,s=1,sakura=false){
+  cilindro(x,z,.09*s,.7*s,'#6b4a33',6);
+  esfera(x,.95*s,z,.55*s,sakura?'#f2a7c3':'#4e7d4a');
+  esfera(x+.3*s,.75*s,z+.15*s,.38*s,sakura?'#f7c3d6':'#5d8f56');
+}
+function casa(x,z,w,d,h,corParede,corTelhado,duasAguas=false){
+  caixa(x,z,w,d,h,corParede,null,0,true);
+  (duasAguas?telhadoDuasAguas:telhado)(x,z,w*1.18,d*1.18,h,h*.55,corTelhado);
+  caixa(x,z+d/2+.01,w*.22,.04,h*.5,'#4a3428'); // porta
+}
+
+/* chão: disco da vila + caminhos */
+(function chao(){
+  const seg=28,aneis=[[0,2.1,'#d9c39a'],[2.1,6,'#648f57'],[6,11,'#5d8a52']];
+  for(const [r1,r2,cor] of aneis)for(let i=0;i<seg;i++){
+    const a1=i/seg*Math.PI*2,a2=(i+1)/seg*Math.PI*2;
+    face([[Math.cos(a1)*r1,.02,Math.sin(a1)*r1],[Math.cos(a2)*r1,.02,Math.sin(a2)*r1],
+          [Math.cos(a2)*r2,.02,Math.sin(a2)*r2],[Math.cos(a1)*r2,.02,Math.sin(a1)*r2]],cor,true);}
+  for(let i=0;i<seg;i++){const a1=i/seg*Math.PI*2,a2=(i+1)/seg*Math.PI*2;
+    face([[Math.cos(a1)*11,0,Math.sin(a1)*11],[Math.cos(a2)*11,0,Math.sin(a2)*11],
+          [Math.cos(a2)*11.7,-.35,Math.sin(a2)*11.7],[Math.cos(a1)*11.7,-.35,Math.sin(a1)*11.7]],'#527a48',true);}
+})();
+
+/* Montanha dos Hokages ao fundo */
+(function montanha(){
+  const N=10;
+  for(let i=0;i<N;i++){const t1=i/N,t2=(i+1)/N;
+    const bx=t=>-8.5+17*t, tx=t=>-6+12*t;
+    face([[bx(t1),0,-8.8],[bx(t2),0,-8.8],[tx(t2),4.4,-10.8],[tx(t1),4.4,-10.8]],'#8a7a68',true);
+    face([[tx(t1),4.4,-10.8],[tx(t2),4.4,-10.8],[-4.6+9.2*t2,5.2,-11.6],[-4.6+9.2*t1,5.2,-11.6]],'#776652',true);}
+  for(let i=0;i<4;i++){const x=-4.5+i*3,pts=[];
+    for(let j=0;j<14;j++){const a=j/14*Math.PI*2;
+      pts.push([x+Math.cos(a)*.78,2.9+Math.sin(a)*.95,-9.35-Math.abs(x)*.05]);}
+    face(pts,'#b39d83',true);}
+})();
+
+/* lugares tocáveis */
+const LUGARES=[
+ {id:'banco', nome:'Banco', emoji:'🏦', cor:'#3fae6a', x:-5.6,z:2.6, topo:2.5,
+  texto:'Seus Ryos, Kessho e Troféus. A poupança rende 10% todo sábado às 12:00.'},
+ {id:'mercado', nome:'Mercado', emoji:'🛍️', cor:'#f0a13c', x:5.6,z:2.4, topo:2.3,
+  texto:'As três lojas da Vila: Ryos, Kessho e Vale. Cada item é único por ninja.'},
+ {id:'missoes', nome:'Missões', emoji:'📜', cor:'#4a8fd9', x:0,z:-4.6, topo:3.9,
+  texto:'Quadro de missões e exames. É aqui que o ninja sobe de patente.'},
+ {id:'academia', nome:'Academia', emoji:'🎓', cor:'#e85d5d', x:-5.2,z:-3.4, topo:2.6,
+  texto:'Clãs, biblioteca de regras e o caminho de Acadêmico até Jounnin.'},
+ {id:'perfil', nome:'Perfil', emoji:'🥷', cor:'#9a6ee8', x:5.2,z:-3.4, topo:2.6,
+  texto:'Sua ficha, coleção de cards e seu link de recrutamento: +10 Ryos por recruta.'},
+];
+
+/* Banco: cofre verde com cúpula */
+caixa(-5.6,2.6,2.6,2.2,1.7,'#e8e2d2',null,0,true);telhado(-5.6,2.6,3.1,2.7,1.7,.8,'#2f7d4f');
+cilindro(-5.6,2.6,.55,.5,'#ffd166',10,2.15);esfera(-5.6,2.85,2.6,.42,'#ffd166');
+caixa(-5.6,3.72,.7,.06,1.0,'#2f7d4f');
+/* Mercado: barraca âmbar com toldo */
+caixa(5.6,2.4,2.7,2.1,1.4,'#f3e3c2',null,0,true);telhadoDuasAguas(5.6,2.4,3.3,2.8,1.4,.85,'#e8734a');
+caixa(5.6,3.62,2.2,.5,.55,'#b07a45');
+for(const dx of[-.8,0,.8])esfera(5.6+dx,1.05,3.62,.24,dx?'#e85d8a':'#ffd166');
+/* Missões: torre azul com pergaminho */
+caixa(0,-4.6,2.0,2.0,2.9,'#e6ddcb',null,0,true);telhado(0,-4.6,2.7,2.7,2.9,1.0,'#35619e');
+caixa(0,-3.58,1.15,.06,1.5,'#f7efdb');caixa(0,-3.54,.8,.04,.18,'#c0392b');
+/* Academia: prédio vermelho largo */
+caixa(-5.2,-3.4,3.0,2.2,1.8,'#f0e6d4',null,0,true);telhadoDuasAguas(-5.2,-3.4,3.5,2.7,1.8,.8,'#b23a3a');
+caixa(-5.2,-2.28,.65,.06,1.05,'#6b3a2a');
+for(const dx of[-1,1])caixa(-5.2+dx,-2.28,.5,.05,.5,'#9fd4e8');
+/* Perfil: casa roxa */
+caixa(5.2,-3.4,2.5,2.2,1.8,'#ece4f5',null,0,true);telhado(5.2,-3.4,3.0,2.7,1.8,.85,'#6d4bb0');
+caixa(5.2,-2.28,.65,.06,1.05,'#4a3428');esfera(5.2,2.95,-3.4,.3,'#c9b8ff');
+
+/* casas de fundo, torii, árvores */
+casa(-8.2,-.6,1.7,1.5,1.2,'#e8dcc4','#a85f3a',true);
+casa(8.2,-.8,1.7,1.5,1.2,'#e2d6ee','#7a5aa8');
+casa(-3.4,-6.4,1.6,1.4,1.1,'#f0e2c8','#b23a3a',true);
+casa(3.4,-6.4,1.6,1.4,1.1,'#e8e2d2','#35619e');
+casa(-8.6,4.6,1.5,1.3,1.05,'#f3e3c2','#e8734a',true);
+casa(8.6,4.8,1.5,1.3,1.05,'#e8dcc4','#2f7d4f');
+casa(-2.9,5.6,1.4,1.2,1.0,'#ece4f5','#6d4bb0',true);
+casa(2.9,5.6,1.4,1.2,1.0,'#f0e6d4','#b23a3a');
+(function torii(){const z=7.6;
+  cilindro(-1.1,z,.14,2.2,'#c0392b',8);cilindro(1.1,z,.14,2.2,'#c0392b',8);
+  caixa(0,z,3.3,.32,.3,'#c0392b',null,2.2);caixa(0,z,2.7,.24,.22,'#a93226',null,1.75);})();
+arvore(-3.6,1.8,1.15,true);arvore(3.6,1.6,1.1,true);arvore(-7.6,-4.6,1.2);arvore(7.6,-4.8,1.2,true);
+arvore(-1.8,-2.2,.95);arvore(1.9,-2.3,.95,true);arvore(-7.9,6.6,1);arvore(7.9,6.8,1,true);
+arvore(0,8.9,1.05,true);arvore(-4.4,7.9,.9);arvore(4.4,7.9,.9,true);
+/* fonte da praça */
+cilindro(0,0,.85,.4,'#b8c4cc',12);cilindro(0,0,.16,.9,'#9fb2bc',8);esfera(0,1.05,0,.3,'#7fd4f7');
+
+/* ---------- câmera e projeção ---------- */
+let az=-.35,el=.60,zoom=1,velAz=0,autoGiro=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LUZ=[-.45,.8,.4];
+function projetar(p){
+  const ca=Math.cos(az),sa=Math.sin(az),ce=Math.cos(el),se=Math.sin(el);
+  let x=p[0]*ca-p[2]*sa, z=p[0]*sa+p[2]*ca, y=p[1];
+  let y2=y*ce-z*se, z2=y*se+z*ce;
+  const esc=(Math.min(W,H*0.62)/17.8)*zoom, persp=26/(26+z2);
+  return [W/2+x*esc*persp, H*0.60-y2*esc*persp, z2];
+}
+function sombrear(hex,n){
+  const c=parseInt(hex.slice(1),16);let r=c>>16,g=c>>8&255,b=c&255;
+  const luz=.72+.38*Math.max(0,n[0]*LUZ[0]+n[1]*LUZ[1]+n[2]*LUZ[2]);
+  r=Math.min(255,r*luz);g=Math.min(255,g*luz);b=Math.min(255,b*luz);
+  return `rgb(${r|0},${g|0},${b|0})`;
+}
+function normal(pts){
+  const a=pts[0],b=pts[1],c=pts[2];
+  const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const m=Math.hypot(...n)||1;return [n[0]/m,n[1]/m,n[2]/m];
+}
+function desenhar(){
+  ctx.clearRect(0,0,W,H);
+  const ordem=faces.map(f=>{
+    const pr=f.pts.map(projetar);
+    const prof=pr.reduce((s,p)=>s+p[2],0)/pr.length;
+    return {f,pr,prof};
+  }).sort((a,b)=>a.prof-b.prof);
+  for(const {f,pr} of ordem){
+    ctx.beginPath();ctx.moveTo(pr[0][0],pr[0][1]);
+    for(let i=1;i<pr.length;i++)ctx.lineTo(pr[i][0],pr[i][1]);
+    ctx.closePath();
+    ctx.fillStyle=sombrear(f.cor,normal(f.pts));ctx.fill();
+    if(!f.semContorno){ctx.strokeStyle='rgba(38,28,48,.22)';ctx.lineWidth=1;ctx.stroke();}
+  }
+  posicionarRotulos();
+}
+
+/* ---------- rótulos tocáveis ---------- */
+const caixaRotulos=document.getElementById('rotulos');
+for(const l of LUGARES){
+  const b=document.createElement('button');b.className='rotulo';b.dataset.id=l.id;
+  b.innerHTML=`<span class="pin" style="background:${l.cor}"></span>${l.emoji} ${l.nome}`;
+  b.onclick=()=>abrirLugar(l);caixaRotulos.appendChild(b);l.el=b;
+}
+function posicionarRotulos(){
+  for(const l of LUGARES){
+    const p=projetar([l.x,l.topo,l.z]);
+    l.el.style.left=Math.max(66,Math.min(W-66,p[0]))+'px';l.el.style.top=(p[1]-8)+'px';
+    const atras=p[2]>7.5;
+    l.el.style.opacity=atras?.35:1;l.el.style.pointerEvents=atras?'none':'auto';
+    l.el.style.zIndex=atras?4:6;
+  }
+}
+
+/* ---------- folha, abas, fallback ---------- */
+const folha=document.getElementById('folha');
+let lugarAtual=null;
+function bip(f=660){try{const a=bip.ctx||(bip.ctx=new (AudioContext||webkitAudioContext)());
+  const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.type='sine';
+  g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);
+  o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.2);}catch(e){}}
+function abrirLugar(l){
+  lugarAtual=l;bip(660);
+  document.getElementById('folhaTitulo').textContent=l.emoji+' '+l.nome;
+  document.getElementById('folhaTexto').textContent=l.texto;
+  folha.classList.add('aberta');marcarAba(l.id);
+  esconderDica();
+}
+document.getElementById('fechar').onclick=()=>{folha.classList.remove('aberta');marcarAba('inicio');};
+document.getElementById('entrar').onclick=()=>{bip(880);
+  document.getElementById('folhaTexto').textContent='Prévia: na versão completa, aqui abre a área de '+lugarAtual.nome+' com login e saldo reais.';};
+
+const ABAS=[['inicio','🍃','Início'],['banco','🏦','Banco'],['mercado','🛍️','Lojas'],['missoes','📜','Missões'],['perfil','🥷','Perfil']];
+const navAbas=document.getElementById('abas');
+for(const [id,emoji,nome] of ABAS){
+  const b=document.createElement('button');b.dataset.id=id;
+  b.innerHTML=`<span>${emoji}</span>${nome}`;
+  b.onclick=()=>{if(id==='inicio'){folha.classList.remove('aberta');marcarAba('inicio');bip(520);}
+    else abrirLugar(LUGARES.find(l=>l.id===id));};
+  navAbas.appendChild(b);
+}
+function marcarAba(id){for(const b of navAbas.children)b.classList.toggle('ativa',b.dataset.id===id);}
+marcarAba('inicio');
+
+const grade=document.getElementById('gradeFallback');
+for(const l of LUGARES){
+  const b=document.createElement('button');
+  b.innerHTML=`<span>${l.emoji}</span>${l.nome}`;b.onclick=()=>abrirLugar(l);grade.appendChild(b);
+}
+
+/* ligar/desligar 3D + fallback automático */
+const btn3d=document.getElementById('btn3d');
+function definir3D(ligado){
+  document.body.classList.toggle('sem3d',!ligado);
+  btn3d.textContent=ligado?'🧊':'🍃';
+  btn3d.title=ligado?'Desligar 3D (modo simples)':'Ligar 3D';
+  if(ligado)requestAnimationFrame(loop);
+}
+btn3d.onclick=()=>{definir3D(document.body.classList.contains('sem3d'));bip(520);};
+if(!ctx||!window.CanvasRenderingContext2D)definir3D(false);
+document.getElementById('btnZoomMais').onclick=()=>{zoom=Math.min(1.9,zoom*1.18);};
+document.getElementById('btnZoomMenos').onclick=()=>{zoom=Math.max(.65,zoom/1.18);};
+
+/* ---------- gestos: girar, inclinar, pinça ---------- */
+const ponteiros=new Map();let ultimoPinca=0,moveu=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);
+  ponteiros.set(e.pointerId,[e.clientX,e.clientY]);moveu=0;autoGiro=false;velAz=0;});
+cv.addEventListener('pointermove',e=>{
+  if(!ponteiros.has(e.pointerId))return;
+  const [px,py]=ponteiros.get(e.pointerId);
+  ponteiros.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ponteiros.size===1){
+    const dx=e.clientX-px,dy=e.clientY-py;moveu+=Math.abs(dx)+Math.abs(dy);
+    az+=dx*.008;velAz=dx*.008;
+    el=Math.max(.32,Math.min(1.05,el+dy*.004));
+    if(moveu>14)esconderDica();
+  }else if(ponteiros.size===2){
+    const [a,b]=[...ponteiros.values()];
+    const dist=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(ultimoPinca)zoom=Math.max(.65,Math.min(1.9,zoom*dist/ultimoPinca));
+    ultimoPinca=dist;moveu=99;esconderDica();
+  }
+});
+const soltar=e=>{ponteiros.delete(e.pointerId);if(ponteiros.size<2)ultimoPinca=0;};
+cv.addEventListener('pointerup',soltar);cv.addEventListener('pointercancel',soltar);
+cv.addEventListener('wheel',e=>{e.preventDefault();autoGiro=false;
+  zoom=Math.max(.65,Math.min(1.9,zoom*(e.deltaY<0?1.08:.93)));},{passive:false});
+
+let dicaSumiu=false;
+function esconderDica(){if(dicaSumiu)return;dicaSumiu=true;
+  document.getElementById('dica').style.opacity=0;}
+
+/* ---------- pétalas discretas ---------- */
+const pcv=document.getElementById('petalas'),pctx=pcv.getContext('2d');
+const petalas=Array.from({length:16},()=>({x:Math.random(),y:Math.random(),s:3+Math.random()*4,
+  v:.0006+Math.random()*.0012,f:Math.random()*6.28}));
+function desenharPetalas(t){
+  pctx.setTransform(DPR,0,0,DPR,0,0);pctx.clearRect(0,0,W,H);
+  pctx.fillStyle='rgba(248,183,205,.85)';
+  for(const p of petalas){
+    p.y+=p.v;if(p.y>1.02){p.y=-.02;p.x=Math.random();}
+    const x=(p.x+Math.sin(t/900+p.f)*.012)*W,y=p.y*H;
+    pctx.save();pctx.translate(x,y);pctx.rotate(t/700+p.f);
+    pctx.beginPath();pctx.ellipse(0,0,p.s,p.s*.55,0,0,6.29);pctx.fill();pctx.restore();
+  }
+}
+
+/* ---------- loop (pausa fora da tela / sem 3D) ---------- */
+let rodando=true;
+document.addEventListener('visibilitychange',()=>{rodando=!document.hidden;
+  if(rodando&&!document.body.classList.contains('sem3d'))requestAnimationFrame(loop);});
+function loop(t){
+  if(document.body.classList.contains('sem3d')||document.hidden)return;
+  if(autoGiro)az+=.0016;
+  else if(ponteiros.size===0&&Math.abs(velAz)>.0004){az+=velAz;velAz*=.94;}
+  desenhar();desenharPetalas(t||0);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* parâmetros de teste: ?sem3d=1 ?lugar=banco ?az=1.2 */
+const q=new URLSearchParams(location.search);
+if(q.has('az')){az=parseFloat(q.get('az'));autoGiro=false;}
+if(q.has('sem3d'))definir3D(false);
+if(q.get('lugar')){const l=LUGARES.find(x=>x.id===q.get('lugar'));if(l)setTimeout(()=>abrirLugar(l),60);}
+</script>
+</body>
+</html>
