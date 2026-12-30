@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Shinobi Legacy — Área do Ninja 2.0</title>
+<title>Shinobi Legacy — Área do Ninja 2.0 Épica</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -298,10 +298,186 @@ details.book[open] summary::after{content:"－"}
 .fab.playing{border-color:var(--gold);box-shadow:0 0 0 4px rgba(232,182,76,.22)}
 .backbtn{display:inline-flex;gap:6px;align-items:center;color:var(--sakura);font-weight:800;padding:8px 0;margin-bottom:6px}
 @media(max-width:380px){#tabbar button{min-width:56px;padding:8px 9px}.stage h3{font-size:27px}}
+
+/* ===== 2.0 ÉPICA — camada de animação (não altera funções) ===== */
+:root{--epic:cubic-bezier(.16,1,.3,1)}
+#bg{animation:bgBreath 14s ease-in-out infinite alternate}
+@keyframes bgBreath{from{filter:brightness(.92) saturate(1)}to{filter:brightness(1.12) saturate(1.18)}}
+#moon{width:54px;height:54px;top:196px;right:-24px;opacity:.5;will-change:transform;
+ box-shadow:0 0 70px 22px rgba(240,223,174,.34),0 0 140px 60px rgba(242,167,187,.14);
+ animation:moonGlow 5.5s ease-in-out infinite alternate}
+@keyframes moonGlow{from{filter:brightness(.94)}to{filter:brightness(1.14)}}
+#skyline{will-change:transform;opacity:.62}
+.petal{box-shadow:0 0 8px rgba(242,167,187,.55)}
+.chakra-dot{position:fixed;bottom:-12px;z-index:0;border-radius:50%;pointer-events:none;
+ background:radial-gradient(circle,#fff 0%,var(--chakra) 42%,transparent 72%);
+ box-shadow:0 0 14px 4px color-mix(in srgb,var(--accent2) 55%,transparent);
+ animation:chakraRise linear forwards;will-change:transform,opacity}
+@keyframes chakraRise{0%{transform:translate(0,0) scale(.6);opacity:0}
+ 12%{opacity:.95}70%{opacity:.75}
+ 100%{transform:translate(var(--drift,30px),-108vh) scale(1.25);opacity:0}}
+/* abertura épica */
+#epicIntro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;
+ background:radial-gradient(720px 520px at 82% 8%,rgba(240,223,174,.13),transparent 60%),
+  radial-gradient(820px 620px at 12% 88%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 62%),
+  linear-gradient(180deg,#070912,#05060d 72%);
+ transition:opacity .65s var(--epic),visibility .65s;cursor:pointer}
+#epicIntro.done{opacity:0;visibility:hidden;pointer-events:none}
+#epicIntro .ringfx{position:absolute;width:min(88vw,460px);aspect-ratio:1;border-radius:50%;
+ border:2px solid color-mix(in srgb,var(--accent) 55%,transparent);
+ box-shadow:0 0 60px color-mix(in srgb,var(--accent) 45%,transparent),inset 0 0 60px rgba(87,200,255,.18);
+ animation:ringIn 1.5s var(--epic) both,ringSpin 26s linear 1.5s infinite}
+#epicIntro .ringfx::before,#epicIntro .ringfx::after{content:"";position:absolute;inset:14px;border-radius:50%;
+ border:1px dashed rgba(242,167,187,.55)}
+#epicIntro .ringfx::after{inset:-26px;border-color:rgba(232,182,76,.35)}
+@keyframes ringIn{from{transform:scale(.45) rotate(-50deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+@keyframes ringSpin{to{transform:rotate(360deg)}}
+#epicIntro .core{position:relative;text-align:center;padding:24px}
+@keyframes coreIn{from{opacity:.25;transform:translateY(34px) scale(.94)}
+ to{opacity:1;transform:none}}
+#epicIntro img{width:min(330px,82vw);mix-blend-mode:screen;
+ filter:drop-shadow(0 14px 42px rgba(242,167,187,.5));animation:logoPulse 2.4s ease-in-out infinite alternate}
+@keyframes logoPulse{from{transform:scale(1)}to{transform:scale(1.035)}}
+#epicIntro .sealbig{display:inline-grid;place-items:center;width:58px;height:58px;border-radius:13px;
+ background:linear-gradient(145deg,#ff5a3c,var(--red));color:#fff;font-size:30px;font-weight:900;
+ transform:rotate(-7deg);box-shadow:0 14px 34px rgba(217,58,43,.5);margin-bottom:16px;
+ animation:stampIn .55s var(--epic) .35s backwards}
+@keyframes stampIn{0%{transform:scale(2.6) rotate(9deg);opacity:0}
+ 60%{transform:scale(.92) rotate(-8deg);opacity:1}100%{transform:scale(1) rotate(-7deg)}}
+#epicIntro p{margin:10px 0 0;color:var(--paper2);letter-spacing:.22em;text-transform:uppercase;font-size:12px}
+#epicIntro small{display:block;margin-top:26px;color:var(--mut);font-size:12px;animation:blinkSoft 1.6s ease-in-out infinite}
+@keyframes blinkSoft{0%,100%{opacity:.45}50%{opacity:1}}
+/* transição cinematográfica entre áreas */
+#wipe{position:fixed;inset:0;z-index:150;pointer-events:none;overflow:hidden;visibility:hidden}
+#wipe.run{visibility:visible}
+#wipe .blade{position:absolute;top:-12%;bottom:-12%;width:64%;left:-78%;
+ background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--accent) 34%,transparent) 34%,
+  rgba(255,255,255,.34) 50%,rgba(217,58,43,.28) 66%,transparent);
+ transform:skewX(-16deg)}
+#wipe.run .blade{animation:bladeCut .62s var(--epic) both}
+@keyframes bladeCut{from{left:-78%}to{left:118%}}
+#wipe .kanji{position:absolute;inset:0;display:grid;place-items:center;font-size:118px;font-weight:900;
+ color:rgba(244,234,216,.14);opacity:0}
+#wipe.run .kanji{animation:kanjiFlash .62s ease-out both}
+@keyframes kanjiFlash{0%{opacity:0;transform:scale(1.35)}35%{opacity:1}100%{opacity:0;transform:scale(.96)}}
+section.screen.on{animation:screenIn .58s var(--epic)}
+@keyframes screenIn{from{opacity:.35;transform:translateY(26px) scale(.992)}
+ to{opacity:1;transform:none}}
+section.screen.on .stage,section.screen.on .idcard{animation:heroIn .72s var(--epic)}
+@keyframes heroIn{from{opacity:.3;transform:translateY(22px) scale(.97)}to{opacity:1;transform:none}}
+.epic-in{animation:riseIn .62s var(--epic) backwards;animation-delay:calc(var(--i,0)*55ms)}
+@keyframes riseIn{from{opacity:.3;transform:translateY(20px)}to{opacity:1;transform:none}}
+/* palco / personagens vivos */
+.stage{box-shadow:0 26px 64px rgba(0,0,0,.46),inset 0 0 0 1px rgba(255,255,255,.03)}
+.stage::before{content:"";position:absolute;inset:-40%;pointer-events:none;
+ background:radial-gradient(420px 260px at 78% 24%,rgba(240,223,174,.26),transparent 62%);
+ animation:stageGlow 6s ease-in-out infinite alternate}
+@keyframes stageGlow{from{transform:translate(-2%,-1%) scale(1);opacity:.65}
+ to{transform:translate(2%,2%) scale(1.08);opacity:1}}
+.stage img.char,.idcard img.char{animation:charFloat 3.8s ease-in-out infinite;will-change:transform;
+ filter:drop-shadow(0 18px 26px rgba(0,0,0,.6)) drop-shadow(0 0 18px color-mix(in srgb,var(--accent) 34%,transparent))}
+@keyframes charFloat{0%,100%{transform:translateY(0) rotate(-.4deg)}50%{transform:translateY(-11px) rotate(.6deg)}}
+.stage img.char:active,.idcard img.char:active{animation:charJump .45s var(--epic)}
+@keyframes charJump{0%{transform:translateY(0) scale(1)}40%{transform:translateY(-24px) scale(1.05) rotate(-2deg)}
+ 100%{transform:translateY(0) scale(1)}}
+.stage h3{text-shadow:0 4px 24px rgba(0,0,0,.55)}
+#charToast{transform:translateY(22px) scale(.96);transform-origin:bottom left}
+#charToast.on{animation:dialogPop .42s var(--epic)}
+@keyframes dialogPop{0%{opacity:0;transform:translateY(22px) scale(.94)}
+ 65%{opacity:1;transform:translateY(-4px) scale(1.015)}100%{opacity:1;transform:none}}
+/* selos carimbando */
+.seal{animation:sealStamp .58s var(--epic) both}
+@keyframes sealStamp{0%{transform:scale(2.2) rotate(10deg);opacity:0}
+ 62%{transform:scale(.9) rotate(-6deg);opacity:1}100%{transform:scale(1) rotate(-4deg)}}
+.rankchip{box-shadow:0 6px 18px rgba(217,58,43,.42)}
+.step::before{animation:nodePulse 2.6s ease-in-out infinite}
+@keyframes nodePulse{0%,100%{box-shadow:0 0 0 0 rgba(242,167,187,.0)}
+ 50%{box-shadow:0 0 0 7px rgba(242,167,187,.16)}}
+/* temporada em destaque */
+.season{position:relative;overflow:hidden;
+ box-shadow:0 18px 44px rgba(217,58,43,.18),inset 0 0 0 1px rgba(255,255,255,.04)}
+.season::before{content:"桜";position:absolute;right:8px;top:-24px;font-size:96px;font-weight:900;
+ color:rgba(242,167,187,.13);transform:rotate(9deg);pointer-events:none;
+ animation:seasonKanji 7s ease-in-out infinite alternate}
+@keyframes seasonKanji{from{transform:rotate(5deg) translateY(0)}to{transform:rotate(12deg) translateY(8px)}}
+.season::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(110deg,transparent 32%,rgba(255,255,255,.16) 50%,transparent 68%);
+ transform:translateX(-120%);animation:seasonShine 4.8s ease-in-out infinite}
+@keyframes seasonShine{0%,55%{transform:translateX(-120%)}88%,100%{transform:translateX(120%)}}
+.season .big{color:#fff;text-shadow:0 0 22px rgba(242,167,187,.75);animation:countPulse 2.2s ease-in-out infinite}
+@keyframes countPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+/* progresso / saldos / botões / cards */
+.fill{box-shadow:0 0 16px color-mix(in srgb,var(--accent) 72%,transparent)}
+.bal{transition:transform .25s var(--epic),border-color .25s,box-shadow .25s}
+.bal.main{box-shadow:0 14px 34px color-mix(in srgb,var(--accent) 24%,transparent)}
+.bal.bump{animation:balBump .55s var(--epic)}
+@keyframes balBump{0%{transform:scale(1)}38%{transform:scale(1.06)}100%{transform:scale(1)}}
+.btn,.addbtn{position:relative;overflow:hidden}
+.btn::after,.addbtn::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(110deg,transparent 34%,rgba(255,255,255,.42) 50%,transparent 66%);
+ transform:translateX(-130%);transition:transform .55s var(--epic)}
+.btn:active::after,.addbtn:active::after{transform:translateX(130%)}
+.action,.carditem,.clan,.notice{transition:transform .22s var(--epic),border-color .22s,box-shadow .22s}
+.action:active,.carditem:active{transform:scale(.965)}
+.action:hover,.clan:hover{border-color:color-mix(in srgb,var(--accent) 55%,transparent);
+ box-shadow:0 16px 38px rgba(0,0,0,.34)}
+.action .ic{display:inline-block;animation:iconBob 3.4s ease-in-out infinite}
+.actions .action:nth-child(2) .ic{animation-delay:.5s}
+.actions .action:nth-child(3) .ic{animation-delay:1s}
+.actions .action:nth-child(4) .ic{animation-delay:1.5s}
+@keyframes iconBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+#tabbar button{transition:transform .28s var(--epic),background .28s,color .28s}
+#tabbar button.on{transform:translateY(-7px);box-shadow:0 14px 30px color-mix(in srgb,var(--accent) 42%,transparent)}
+#tabbar button.on span{animation:tabPop .45s var(--epic)}
+@keyframes tabPop{0%{transform:scale(.7)}60%{transform:scale(1.28)}100%{transform:scale(1)}}
+header#top .avatar{animation:avatarRing 3s ease-in-out infinite}
+@keyframes avatarRing{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
+ 50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 12%,transparent),0 0 22px color-mix(in srgb,var(--accent) 55%,transparent)}}
+.ring svg{filter:drop-shadow(0 0 12px rgba(87,200,255,.45))}
+.bars i{transform-origin:bottom;animation:barGrow .8s var(--epic) both}
+@keyframes barGrow{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
+#login .logo{animation:logoFloat 4.6s ease-in-out infinite}
+@keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.sheet{animation:sheetIn .75s var(--epic)}
+@keyframes sheetIn{from{opacity:.35;transform:translateY(42px)}to{opacity:1;transform:none}}
+/* celebração compra / depósito */
+#celebrate{position:fixed;inset:0;z-index:180;display:grid;place-items:center;pointer-events:none;
+ visibility:hidden}
+#celebrate.run{visibility:visible}
+#celebrate .stamp{display:grid;place-items:center;text-align:center;width:min(78vw,320px);
+ padding:30px 22px;border-radius:26px;color:#fff;
+ background:radial-gradient(340px 240px at 50% 0%,rgba(255,255,255,.22),transparent 62%),
+  linear-gradient(160deg,rgba(217,58,43,.96),rgba(124,29,18,.96));
+ border:2px solid rgba(255,255,255,.35);box-shadow:0 34px 90px rgba(0,0,0,.62),0 0 70px rgba(217,58,43,.45)}
+#celebrate.run .stamp{animation:celebrateStamp 1.55s var(--epic) both}
+@keyframes celebrateStamp{0%{opacity:0;transform:scale(2.1) rotate(7deg)}
+ 22%{opacity:1;transform:scale(.94) rotate(-3deg)}34%{transform:scale(1.04) rotate(-2deg)}
+ 48%,82%{opacity:1;transform:scale(1) rotate(-2deg)}100%{opacity:0;transform:scale(1.06) translateY(-18px)}}
+#celebrate .kanji{font-size:76px;line-height:1;font-weight:900;text-shadow:0 8px 30px rgba(0,0,0,.4)}
+#celebrate b{font-size:24px;margin-top:10px}
+#celebrate small{color:rgba(255,255,255,.86);font-size:14px;margin-top:4px}
+.burst{position:fixed;z-index:181;width:9px;height:9px;border-radius:3px;pointer-events:none;
+ animation:burstFly .95s var(--epic) forwards}
+@keyframes burstFly{to{transform:translate(var(--x),var(--y)) rotate(540deg) scale(.35);opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ #epicIntro{display:none!important}.chakra-dot,.burst{display:none!important}
+ #wipe{display:none!important}*{animation:none!important;transition:none!important}}
+
 </style>
 </head>
 <body>
 <div id="bg"></div><div id="moon"></div>
+<div id="epicIntro" role="button" aria-label="Toque para entrar">
+ <div class="ringfx" aria-hidden="true"></div>
+ <div class="core"><span class="sealbig">忍</span><br>
+  <img id="epicLogo" alt="Shinobi Legacy">
+  <p>Área do Ninja 2.0</p><small>toque para entrar na Vila 🍃</small></div>
+</div>
+<div id="wipe" aria-hidden="true"><div class="blade"></div><div class="kanji" id="wipeKanji">忍</div></div>
+<div id="celebrate" aria-hidden="true"><div class="stamp">
+ <div class="kanji" id="celebrateKanji">封</div><b id="celebrateTitle">Compra aprovada!</b>
+ <small id="celebrateSub">Card selado no seu perfil</small></div></div>
+
 <svg id="skyline" viewBox="0 0 800 150" preserveAspectRatio="none" aria-hidden="true">
 <path fill="#0a0d1d" d="M0 150 V96 L60 96 L60 70 L110 70 L110 104 L170 104 L170 58 L205 34 L240 58 L240 110 L320 110 L320 76 L380 76 L380 118 L470 118 L470 64 L510 40 L550 64 L550 106 L640 106 L640 80 L700 80 L700 116 L800 116 V150 Z"/>
 <path fill="#131936" d="M0 150 V122 L90 122 L90 100 L150 100 L150 128 L260 128 L260 96 L300 76 L340 96 L340 132 L460 132 L460 104 L540 104 L540 130 L660 130 L660 108 L800 108 V150 Z"/>
@@ -792,7 +968,7 @@ function renderShop(){if(!state.catalog)return;
 function addToCart(it){
  if(state.owned.has(it.id)){toast("Você já tem "+it.name+". Item é único por jogador.",true);return}
  if(state.cart.some(x=>x.id===it.id)){toast(it.name+" já está no carrinho. Sem quantidade 2x.",true);return}
- state.cart.push(it);sCoin();renderShop();renderCart();
+ state.cart.push(it);sCoin();renderShop();renderCart();if(window.epicCelebrate&&state.cart.length===1){/* sem overlay: só chakra via clique */}
  toast(it.name+" no carrinho 🛒")}
 function cartTotals(){const t={ryos:0,kessho:0,trofeus:0};
  state.cart.forEach(i=>t[i.cur]+=i.price);return t}
@@ -840,7 +1016,7 @@ $("cartBuy").onclick=async()=>{
   pendingCompra=null;try{sessionStorage.removeItem("sl2PendingCompra")}catch(e){}
   itens.forEach(i=>state.owned.add(i.idItem));
   const n=itens.length;state.cart=[];applySaldo(d);sSeal();
-  speak("Compra aprovada!");
+  speak("Compra aprovada!");if(window.epicCelebrate)epicCelebrate("封","Compra aprovada!",n+" card(s) selado(s) no seu perfil 🥷");
   toast("Compra aprovada! "+n+" card(s) no seu perfil 🥷");
   await Promise.allSettled([api("saldo.obter").then(applySaldo),
    api("colecao.listar").then(applyColecao),api("extrato.listar").then(applyExtrato)]);
@@ -869,12 +1045,12 @@ $("quickVals").querySelectorAll("button").forEach(b=>b.onclick=()=>{
 $("depositBtn").onclick=async()=>{const v=poupValue();
  if(v<100){toast("Depósito mínimo de 100 Ryos.",true);return}
  if(state.saldos.ryos!=null&&v>state.saldos.ryos){toast("Saldo de Ryos insuficiente para depositar "+fmt(v)+".",true);return}
- try{await poupanca("poupanca.depositar",v);sCoin();toast("✅ "+fmt(v)+" Ryos depositados. Rende sábado às 12:00!")}
+ try{await poupanca("poupanca.depositar",v);sCoin();if(window.epicCelebrate)epicCelebrate("貯","Depósito selado!",fmt(v)+" Ryos rendendo 10% no sábado");toast("✅ "+fmt(v)+" Ryos depositados. Rende sábado às 12:00!")}
  catch(e){toast(e.message,true)}};
 $("withdrawBtn").onclick=async()=>{const v=poupValue();
  if(v<=0){toast("Digite o valor para resgatar.",true);return}
  if(state.saldos.poupanca!=null&&v>state.saldos.poupanca){toast("Sua poupança tem "+fmt(state.saldos.poupanca)+" Ryos.",true);return}
- try{await poupanca("poupanca.resgatar",v);sCoin();toast("✅ "+fmt(v)+" Ryos resgatados para o saldo.")}
+ try{await poupanca("poupanca.resgatar",v);sCoin();if(window.epicCelebrate)epicCelebrate("銀","Resgate feito!",fmt(v)+" Ryos de volta ao saldo");toast("✅ "+fmt(v)+" Ryos resgatados para o saldo.")}
  catch(e){toast(e.message,true)}};
 /* ---------- avisos / vagas / ranking ---------- */
 async function loadAvisos(){
@@ -1148,6 +1324,139 @@ $("loginForm").addEventListener("submit",async e=>{
     $("tabbar").hidden=true}})}
  if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js")}catch(e){}}
 })();
+
+/* ===== 2.0 ÉPICA — animações, parallax, celebrações ===== */
+(function(){
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const $id=id=>document.getElementById(id);
+ /* overlays por último no body: ordem de pintura garantida */
+ ["epicIntro","wipe","celebrate"].forEach(id=>{const el=$id(id);if(el)document.body.appendChild(el)});
+ /* abertura épica: uma vez por sessão, toque pula */
+ const intro=$id("epicIntro");
+ try{const lg=$id("epicLogo");if(lg&&typeof ASSETS!=="undefined")lg.src=ASSETS._logo||""}catch(e){}
+ let introDone=false;
+ function closeIntro(){if(introDone||!intro)return;introDone=true;intro.classList.add("done");
+  setTimeout(()=>intro.remove(),720)}
+ if(reduced){if(intro)intro.remove()}
+ else{
+  let seen=false;try{seen=sessionStorage.getItem("sl2EpicIntro")==="1"}catch(e){}
+  if(seen){closeIntro()}
+  else{
+   try{sessionStorage.setItem("sl2EpicIntro","1")}catch(e){}
+   intro.addEventListener("click",()=>{try{sArea()}catch(e){}closeIntro()});
+   setTimeout(closeIntro,2600);
+  }
+ }
+ /* tambor taiko + sino (por gesto, respeita soundOn via tone) */
+ function taiko(big){try{
+   tone(big?82:98,.42,"sine",.30);tone(big?123:147,.34,"sine",.18,.03);
+   tone(392,.16,"triangle",.06,.06);if(big)tone(587,.28,"triangle",.08,.12);
+  }catch(e){}}
+ /* partículas de chakra subindo (limitadas, pausam com aba oculta) */
+ let dots=0;
+ function spawnChakra(n){
+  if(reduced||document.hidden)return;
+  for(let i=0;i<(n||1);i++){
+   if(dots>26)return;dots++;
+   const d=document.createElement("i");d.className="chakra-dot";
+   const size=4+Math.random()*7;
+   d.style.width=size+"px";d.style.height=size+"px";
+   d.style.left=(4+Math.random()*92)+"vw";
+   d.style.setProperty("--drift",((Math.random()*90)-45)+"px");
+   d.style.animationDuration=(6+Math.random()*6)+"s";
+   d.style.opacity=.35+Math.random()*.55;
+   document.body.appendChild(d);
+   setTimeout(()=>{d.remove();dots--},12500);
+  }
+ }
+ if(!reduced){spawnChakra(7);setInterval(()=>spawnChakra(2),2600)}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)spawnChakra(4)});
+ /* parallax Vila: rolagem + inclinação do toque/mouse */
+ const moon=$id("moon"),sky=$id("skyline");
+ let ticking=false;
+ function parallax(){
+  ticking=false;if(reduced)return;
+  const y=Math.min(window.scrollY||0,700);
+  if(moon)moon.style.transform="translateY("+(y*.10)+"px)";
+  if(sky)sky.style.transform="translateY("+(y*.05)+"px)";
+ }
+ addEventListener("scroll",()=>{if(!ticking){ticking=true;requestAnimationFrame(parallax)}},{passive:true});
+ addEventListener("pointermove",e=>{
+  if(reduced||e.pointerType==="touch")return;
+  const dx=(e.clientX/innerWidth-.5)*14,dy=(e.clientY/innerHeight-.5)*10;
+  if(moon)moon.style.translate=dx+"px "+dy+"px";
+ },{passive:true});
+ /* entrada em cascata dos blocos da tela ativa */
+ function stagger(screen){
+  if(reduced||!screen)return;
+  const blocks=screen.querySelectorAll(".season,.action,.notice,.rows,.poup,.recruit,.clan,.step,.divs,.seg,.trail,.bigbal,.idcard");
+  blocks.forEach((el,i)=>{el.classList.remove("epic-in");void el.offsetWidth;
+   el.style.setProperty("--i",Math.min(i,9));el.classList.add("epic-in");
+   setTimeout(()=>el.classList.remove("epic-in"),1400)});
+ }
+ /* transição cinematográfica + selo da área */
+ const KANJI={inicio:"里",banco:"銀",lojas:"店",missoes:"任",perfil:"忍",
+  clas:"族",ranking:"位",biblioteca:"書",ficha:"札"};
+ function wipeFx(id){
+  if(reduced)return;
+  const w=$id("wipe"),k=$id("wipeKanji");if(!w)return;
+  if(k)k.textContent=KANJI[id]||"忍";
+  w.classList.remove("run");void w.offsetWidth;w.classList.add("run");
+  setTimeout(()=>w.classList.remove("run"),680);
+  spawnChakra(5);
+ }
+ if(typeof go==="function"){
+  const _go=go;
+  go=function(id){
+   const changed=(typeof current!=="undefined"&&current!==id);
+   _go(id);
+   if(changed){wipeFx(id);taiko(false)}
+   stagger(document.getElementById("scr-"+id));
+  };
+ }
+ /* celebração com selo carimbando + explosão de pétalas/chakra */
+ function burst(){
+  if(reduced)return;
+  const colors=["#f2a7bb","#e8b64c","#57c8ff","#d93a2b","#f4ead8"];
+  for(let i=0;i<34;i++){
+   const b=document.createElement("i");b.className="burst";
+   b.style.left="50vw";b.style.top="46vh";
+   b.style.background=colors[i%colors.length];
+   const a=Math.random()*Math.PI*2,dist=90+Math.random()*210;
+   b.style.setProperty("--x",Math.cos(a)*dist+"px");
+   b.style.setProperty("--y",(Math.sin(a)*dist-70)+"px");
+   document.body.appendChild(b);setTimeout(()=>b.remove(),1050);
+  }
+ }
+ window.epicCelebrate=function(kanji,title,sub){
+  const c=$id("celebrate");if(!c)return;
+  $id("celebrateKanji").textContent=kanji||"封";
+  $id("celebrateTitle").textContent=title||"Feito, ninja!";
+  $id("celebrateSub").textContent=sub||"";
+  c.classList.remove("run");void c.offsetWidth;c.classList.add("run");
+  taiko(true);burst();spawnChakra(10);
+  if(navigator.vibrate)navigator.vibrate([28,40,28]);
+  setTimeout(()=>c.classList.remove("run"),1600);
+  document.querySelectorAll(".bal").forEach(b=>{b.classList.remove("bump");
+   void b.offsetWidth;b.classList.add("bump")});
+ };
+ /* personagem: pulo + diálogo já existente */
+ document.querySelectorAll("[data-char]").forEach(img=>{
+  img.addEventListener("click",()=>spawnChakra(6));
+ });
+ /* botões de ação: mini explosão de chakra no toque */
+ document.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest(".action,.addbtn,#cartBuy,#depositBtn,#withdrawBtn");
+  if(b)spawnChakra(3);
+ },{passive:true});
+ /* entrada no app: abertura cinematográfica curta */
+ if(typeof enterApp==="function"){
+  const _enter=enterApp;
+  enterApp=function(){_enter();wipeFx("inicio");spawnChakra(12);
+   stagger(document.getElementById("scr-inicio"))};
+ }
+})();
+
 </script>
 </body>
 </html>
