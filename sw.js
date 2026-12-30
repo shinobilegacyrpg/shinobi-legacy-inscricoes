@@ -1,11 +1,12 @@
 /* Shinobi Legacy — service worker (pré-registro + Área do Ninja 2.0).
-   Navegação/HTML e JSON (avisos): rede primeiro, cache só como reserva
-   offline — avisos nunca congelam. Assets .b64 (personagens/vozes):
-   cache primeiro, carregados sob demanda por área. */
+   Precache enxuto: só a 2.0 e seu manifest leve. Nada de baixar a
+   página de pré-registro nem assets na primeira visita; personagens
+   e vozes (.b64) entram no cache sob demanda, por tela aberta.
+   Navegação/HTML e JSON (avisos): rede primeiro, cache só offline. */
 "use strict";
 
-var CACHE = "shinobi-legacy-v3";
-var PRECACHE = ["./", "index.html", "ninja2.html", "manifest.webmanifest", "manifest-ninja2.webmanifest"];
+var CACHE = "shinobi-legacy-v4";
+var PRECACHE = ["ninja2.html", "manifest-ninja2.webmanifest"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
