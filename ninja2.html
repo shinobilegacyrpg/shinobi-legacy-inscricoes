@@ -575,6 +575,23 @@ header#top .avatar{animation:none!important}
 #recruitLinkText{flex:1;min-width:0;color:var(--paper2);font-size:13.5px;font-weight:700}
 #eggModal .spiral{font-size:54px;text-align:center}
 @media(max-width:380px){.vila-grid{grid-template-columns:1fr 1fr}.clan .rep{height:96px;opacity:.75}}
+
+/* ===== SEM REPETIÇÃO: cada informação uma vez por tela ===== */
+/* identidade + saldos só no Início; nas outras telas o título da tela manda */
+body:not([data-area="inicio"]) header#top,body:not([data-area="inicio"]) #balances{display:none}
+body[data-area="inicio"] header#top .who,body[data-area="inicio"] header#top .avatar{display:none} /* nick/foto ficam no palco/perfil, uma vez */
+header#top{justify-content:flex-end;padding-bottom:8px}
+#balances{margin-bottom:14px}
+/* Ambiente/Rádio só no Início, sem cobrir as outras telas */
+body:not([data-area="inicio"]) .fab{display:none!important}
+/* personagem: só imagem+nome, sem legenda repetida */
+.char-chip small,.char-side small{display:none}
+.char-chip{padding:8px 14px 8px 8px}
+.char-side{padding:8px 14px}
+.char-pair .cp-title{display:none}
+.char-pair{justify-content:center;gap:56px;min-height:0;margin:2px 0 10px}
+/* palco mais baixo sem perder o épico */
+.stage{min-height:0;padding:18px 20px}
 </style>
 </head>
 <body>
@@ -601,11 +618,10 @@ header#top .avatar{animation:none!important}
 <!-- LOGIN -->
 <main id="login">
  <img class="logo" id="logoImg" alt="Shinobi Legacy">
- <p class="tag">A Vila da Folha te espera, ninja. <b>Temporada 1 · fevereiro de 2027</b></p>
- <div class="login-guards" id="loginGuards"></div><div id="loginBubble">Olá, ninja! Identifique-se para entrar na Vila 🍃</div>
+ <p class="tag">A Vila da Folha te espera, ninja 🍃</p>
+ <div class="login-guards" id="loginGuards"></div><div id="loginBubble">Olá, ninja! 🍃</div>
  <div class="sheet">
-  <h1>Entrar na Vila 🍃</h1>
-  <p>Use o nick e o código permanente do seu pré-registro.</p>
+  <h1>Identifique-se</h1>
   <div class="err" id="loginErr" role="alert"></div>
   <form id="loginForm">
    <div class="field"><label for="nick">Nick</label>
@@ -640,30 +656,23 @@ header#top .avatar{animation:none!important}
   <div class="stage">
    <span class="vtext">木ノ葉隠れの里</span>
    
-   <img class="egglogo" id="eggLogo" alt="Shinobi Legacy" title="Shinobi Legacy"><div class="hello" id="hello">Bem-vindo de volta</div>
+   <img class="egglogo" id="eggLogo" alt="Shinobi Legacy" title="Shinobi Legacy"><div class="hello" id="hello">Sua jornada</div>
    <h3 id="stageNick">Ninja</h3>
    <div class="meta" id="stageMeta">Clã · Patente · Vila da Folha</div>
    <div class="progress"><small><span id="progLabel">Progresso de patente</span><span id="progPct"></span></small>
     <div class="track"><div class="fill" id="progFill"></div></div></div>
   </div>
-  <div class="season"><div><div class="big" id="countDays">Fev/27</div><small>Temporada 1 · dia a anunciar</small></div>
-   <div><b>🌸 Temporada 1 · Sakura</b><small>fevereiro de 2027 (dia a anunciar) · preparação em janeiro · 80 vagas, 20 por clã</small></div></div>
-  <div class="actions">
-   <button class="action" data-go="missoes"><span class="ic">📜</span><b>Missões</b><small>Quadro da Vila e exames</small></button>
-   <button class="action" data-go="lojas"><span class="ic">🛒</span><b>Mercado</b><small>Catálogo da Vila · item único</small></button>
-   <button class="action" data-go="banco"><span class="ic">🏦</span><b>Banco</b><small>Poupança rende 10% no sábado</small></button>
-   <button class="action" data-go="perfil"><span class="ic">🥷</span><b>Meu perfil</b><small>Cards, link e conquistas</small></button>
-  </div>
+  <div class="season"><div><div class="big" id="countDays">Fev/27</div></div>
+   <div><b>🌸 Temporada 1 · Sakura</b><small>fevereiro de 2027, dia a anunciar · 80 vagas</small></div></div>
   <h3 class="sec">📣 Avisos do Mestre</h3>
   <div id="avisos"><div class="empty skeleton">Carregando avisos…</div></div>
   <h3 class="sec">Explorar a Vila</h3>
   <div class="rows">
-   <button class="row" data-go="clas"><span class="ic">☯️</span><span class="grow"><b>Clãs da Vila</b><small>História, ativação e vagas ao vivo</small></span><span class="chev">›</span></button>
-   <button class="row" data-go="ranking"><span class="ic">🏆</span><span class="grow"><b>Ranking</b><small>Quem lidera em Ryos, Kessho e Troféus</small></span><span class="chev">›</span></button>
-   <button class="row" data-go="biblioteca"><span class="ic">📖</span><span class="grow"><b>Biblioteca Shinobi</b><small>49 pergaminhos de regras</small></span><span class="chev">›</span></button>
+   <button class="row" data-go="clas"><span class="ic">☯️</span><span class="grow"><b>Clãs da Vila</b><small>Vagas ao vivo</small></span><span class="chev">›</span></button>
+   <button class="row" data-go="ranking"><span class="ic">🏆</span><span class="grow"><b>Ranking</b><small>Por saldo e por clã</small></span><span class="chev">›</span></button>
+   <button class="row" data-go="biblioteca"><span class="ic">📖</span><span class="grow"><b>Biblioteca Shinobi</b><small>Regras oficiais</small></span><span class="chev">›</span></button>
   </div>
-  <h3 class="sec">Mais na Vila</h3>
-  <div class="vila-grid">
+  <div class="vila-grid" style="margin-top:11px">
    <button class="vila-card" data-go="mercador"><span class="ic">🎩</span><b>Mercador Ambulante</b><small>Missões antigas e cards exclusivos</small></button>
    <button class="vila-card" data-go="mercado-negro"><span class="ic">🌑</span><b>Mercado Negro</b><small>Trocas entre ninjas com ficha oficial</small></button>
    <button class="vila-card" data-go="apostas"><span class="ic">🎲</span><b>Casa de Apostas</b><small>Palpites em torneios e exames</small></button>
@@ -676,7 +685,6 @@ header#top .avatar{animation:none!important}
  <!-- BANCO -->
  <section class="screen" id="scr-banco">
   <h2 class="title"><span class="seal">銀</span>Banco da Vila</h2>
-  <p class="sub">Seu dinheiro, guardado e rendendo. <span data-charname="tsunade"></span> está de olho.</p>
   <div class="bigbal"><small>Saldo em Ryos</small><div class="n"><span>💵</span> <span id="bankRyos">—</span></div></div>
   <div class="poup">
    <div class="ring"><svg width="104" height="104"><circle cx="52" cy="52" r="44" fill="none" stroke="rgba(244,234,216,.14)" stroke-width="9"/>
@@ -684,14 +692,12 @@ header#top .avatar{animation:none!important}
      stroke-dasharray="276" stroke-dashoffset="276"/></svg>
     <div class="c"><div><b id="poupVal">0</b><small>na poupança</small></div></div></div>
    <div><b>Poupança ninja</b>
-    <p style="margin:4px 0;color:var(--paper2);font-size:14px">Rende <b style="color:var(--chakra)">+10% todo sábado às 12:00</b>.
-    Depósito mínimo de 100 Ryos.</p>
+    <p style="margin:4px 0;color:var(--paper2);font-size:14px">Rende <b style="color:var(--chakra)">+10% todo sábado às 12:00</b>.</p>
     <small style="color:var(--mut)" id="poupProj"></small></div>
   </div>
   <div class="bars" id="poupBars" aria-hidden="true"></div>
-  <small style="color:var(--mut)">Projeção de 8 sábados a 10% sobre o valor atual da poupança.</small>
+  <small style="color:var(--mut)">Projeção de 8 sábados.</small>
   <div class="goalbox"><b>🐷 Cofrinho de meta</b>
-  <p style="margin:5px 0;color:var(--paper2);font-size:14px">Escolha uma meta e acompanhe quanto da poupança já chegou lá.</p>
   <div class="track"><div class="fill" id="goalFill" style="width:0%"></div></div>
   <small id="goalText" style="color:var(--mut)">Sem meta definida ainda.</small>
   <div style="display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:12px">
@@ -702,7 +708,7 @@ header#top .avatar{animation:none!important}
    <button data-v="100">100</button><button data-v="250">250</button>
    <button data-v="500">500</button><button data-v="1000">1.000</button>
   </div>
-  <input class="search" id="poupInput" inputmode="numeric" placeholder="Valor em Ryos (mínimo 100 para depositar)">
+  <input class="search" id="poupInput" inputmode="numeric" placeholder="Valor em Ryos · mínimo 100">
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
    <button class="btn" id="depositBtn">Depositar</button>
    <button class="btn ghost" id="withdrawBtn">Resgatar</button>
@@ -714,7 +720,7 @@ header#top .avatar{animation:none!important}
  <!-- LOJAS -->
  <section class="screen" id="scr-lojas">
   <h2 class="title"><span class="seal">店</span>Mercado da Vila</h2>
-  <p class="sub">Preço é <b>por item</b>. Cada item é <b>único por jogador</b>: comprou, foi para o seu perfil e não compra de novo.</p>
+  <p class="sub">Preço <b>por item</b> · cada item é <b>único por jogador</b>.</p>
   <div class="seg" id="shopSeg">
    <button data-cur="ryos" class="on">💵 Ryos</button>
    <button data-cur="kessho">💎 Kessho</button>
@@ -739,22 +745,19 @@ header#top .avatar{animation:none!important}
    <div class="step"><span class="rankchip">ARENA</span><b>Lutas SC e VT</b>
     <p>200 HP · 400 Chakra · 1 card por rodada. Sem hit-kill nas rodadas 1 e 2.</p></div>
   </div>
-  <h3 class="sec">🌸 Temporada 1 · Sakura</h3>
-  <div class="season"><div><div class="big" id="countDays2">Fev/27</div><small>dia a anunciar pelo mestre</small></div>
-   <div><b>Divisões da temporada</b><small>Pontos resetam a cada temporada; sua patente fica.</small></div></div>
+  <h3 class="sec">🌸 Divisões da Temporada 1</h3>
+  <p style="color:var(--mut);font-size:14px;margin:0 0 10px">Pontos resetam a cada temporada; sua patente fica.</p>
   <div class="divs"><span>🥉 Bronze</span><span>🥈 Prata</span><span>🥇 Ouro</span><span>💠 Platina</span>
    <span>💎 Diamante</span><span>👑 Mestre</span><span>🌌 Lenda</span></div>
   <p style="color:var(--mut);font-size:14px">O campeão da temporada leva a espada lendária da edição — a primeira é a <b style="color:var(--paper)">Samehada</b>.</p>
+  <div id="temporadaChars"></div>
   <h3 class="sec">📌 Missões abertas</h3>
   <p style="color:var(--paper2);font-size:14px">Complete a luta, envie o print do fim da batalha e entre na lista de concluintes: o card de recompensa cai direto na sua coleção, em <b>Cards de Missão</b>. ⚠️ Missão exige gastar pelo menos <b>200 de Chakra</b> na luta.</p>
   <div class="rows" id="namedMissions"></div>
-  <div class="subarea" id="sub-arena"><h3 class="sec">⚔️ Arena</h3>
-   <p style="color:var(--paper2)">Lutas SC só com cards de clã/Vila. VT libera missão, loja e evento quando o mestre autorizar.</p><button class="btn ghost" data-go="arena">Ver chaveamento da Arena ⚔️</button></div>
-  <div class="subarea" id="sub-temporada"><h3 class="sec">🌸 Temporada</h3>
-   <p style="color:var(--paper2)">Divisões, pontos da temporada e a espada do campeão. Patente não reseta.</p></div>
-  <div class="subarea" id="sub-academia"><h3 class="sec">📚 Academia Ninja</h3>
-   <p style="color:var(--paper2)">Aprenda as regras, prepare-se para exames e evolua de patente.</p><button class="btn ghost" data-go="academia">Abrir as lições da Academia 📚</button></div>
-  <button class="btn ghost" data-go="biblioteca">📖 Ler as regras de missão e luta</button>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">
+   <button class="btn ghost" data-go="arena">⚔️ Arena</button>
+   <button class="btn ghost" data-go="academia">📚 Academia</button></div>
+  <button class="btn ghost" data-go="biblioteca">📖 Regras de missão e luta</button>
  </section>
 
  <!-- PERFIL -->
@@ -766,15 +769,14 @@ header#top .avatar{animation:none!important}
    <div class="meta" id="profileMeta">Clã · Patente · Vila da Folha</div>
    <div class="stats">
     <div><b id="statCards">0</b><small>cards</small></div>
-    <div><b id="statPoup">0</b><small>poupança</small></div>
+    
     <div><b id="statRecruits">—</b><small>recrutas</small></div>
    </div>
   </div>
   <div class="recruit">
    <b>🥷 Meu link de recrutamento</b>
-   <p style="margin:6px 0 0;color:var(--paper2);font-size:14px">Cada ninja que entrar pelo seu link rende
-    <b style="color:var(--gold)">+10 Ryos</b> para você. Número repetido e autoindicação não contam.</p>
-   <div class="linkbox"><span id="recruitLinkText">Seu link pessoal está pronto 🥷</span><input id="recruitLink" readonly hidden aria-label="Seu link de recrutamento">
+   <p style="margin:6px 0 0;color:var(--paper2);font-size:14px">Cada recruta válido rende <b style="color:var(--gold)">+10 Ryos</b>.</p>
+   <div class="linkbox"><span id="recruitLinkText">Link pessoal pronto</span><input id="recruitLink" readonly hidden aria-label="Seu link de recrutamento">
     <button class="btn small" id="copyRecruit">Copiar</button></div>
    <button class="btn ghost" id="shareRecruit">Recrutar pelo WhatsApp</button>
   </div>
@@ -784,8 +786,8 @@ header#top .avatar{animation:none!important}
   <div class="rows">
    <label class="row" style="cursor:pointer"><span class="ic">📷</span><span class="grow"><b>Trocar foto do ninja</b><small>Fica salva neste aparelho</small></span><span class="chev">›</span>
     <input type="file" id="photoInput" accept="image/*" hidden></label>
-   <button class="row" id="publicCardBtn"><span class="ic">🪪</span><span class="grow"><b>Minha ficha pública</b><small>Link para mostrar nick, clã, patente e coleção</small></span><span class="chev">›</span></button>
-   <button class="row" id="guideBtn"><span class="ic">🧭</span><span class="grow"><b>Rever o guia</b><small>Como funciona a Área do Ninja</small></span><span class="chev">›</span></button>
+   <button class="row" id="publicCardBtn"><span class="ic">🪪</span><span class="grow"><b>Minha ficha pública</b><small>Compartilhar com a Vila</small></span><span class="chev">›</span></button>
+   <button class="row" id="guideBtn"><span class="ic">🧭</span><span class="grow"><b>Rever o guia</b><small>Tour rápido</small></span><span class="chev">›</span></button>
    <button class="row" id="logoutBtn"><span class="ic">🚪</span><span class="grow"><b>Sair</b><small>Encerrar sessão neste aparelho</small></span><span class="chev">›</span></button>
   </div>
  </section>
@@ -795,13 +797,13 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-mercador">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">商</span>Mercador Ambulante</h2>
-  <p class="sub">Ele aparece de tempos em tempos na Vila da Folha, trazendo <b>missões antigas</b> e, às vezes, <b>cards exclusivos</b>. Quando ele some, some junto a oportunidade. ⏳ Encerramento: a anunciar.</p>
+  <p class="sub">Missões antigas e cards exclusivos, por tempo limitado. ⏳ Encerramento: a anunciar.</p>
   <div class="rows">
    <div class="row"><span class="ic">📚</span><span class="grow"><b>Acadêmico — ❓ “ ?? ”</b><small>Missão antiga — revelada quando o mercador chegar.</small></span><span class="val">💵 ???</span></div>
    <div class="row"><span class="ic">🈂️</span><span class="grow"><b>Gennin — ❓ “ ?? ”</b><small>Card exclusivo — revelado quando o mercador chegar.</small></span><span class="val">💵 ???</span></div>
   </div>
   <h3 class="sec">🎩 Ficha do Mercador</h3>
-  <div class="notice"><b>Nick · Itens · Valor</b><p>💵 BC [KG] - Ryos. Preencha nick, itens e valor quando ele aparecer — a ficha é preparada com o mestre.</p></div>
+  <div class="notice"><p>💵 BC [KG] - Ryos · ficha preparada com o mestre.</p></div>
   <button class="btn ghost" data-wa="Olá! Quero preparar a ficha do Mercador Ambulante quando ele aparecer.">Preparar ficha pelo WhatsApp</button>
  </section>
 
@@ -809,7 +811,7 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-mercado-negro">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">闇</span>Mercado Negro</h2>
-  <p class="sub">Negociações entre ninjas, longe dos olhos da Vila. Toda troca passa pela ficha oficial: vendedor, comprador, recrutas e valor. <b>💲 Mercado Negro [BC-KG]</b></p>
+  <p class="sub">Toda troca passa pela ficha oficial. <b>💲 [BC-KG]</b></p>
   <div class="field"><label for="mnVendedor">Vendedor</label><input id="mnVendedor" placeholder="Nick do vendedor"></div>
   <div class="field"><label for="mnComprador">Comprador</label><input id="mnComprador" placeholder="Nick do comprador"></div>
   <div class="field"><label for="mnRecrutas">Recrutas [000] — nick e clã + print</label><input id="mnRecrutas" placeholder="Ex.: 002 — nick/clã"></div>
@@ -827,7 +829,7 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-apostas">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">賭</span>Casa de Apostas</h2>
-  <p class="sub">O contador da casa acompanha cada aposta dos ninjas da Vila. Torneio, exame ou luta valendo nome: aqui o palpite vira Ryos — ou vira lição. 🧮 Pagamento na atualização seguinte.</p>
+  <p class="sub">Palpite em torneio, exame ou luta. 🧮 Pagamento na atualização seguinte.</p>
   <div class="rows">
    <div class="row"><span class="ic">🎲</span><span class="grow"><b>Próxima aposta</b><small>A anunciar pela administração. Nenhuma aposta aberta no momento.</small></span></div>
    <div class="row"><span class="ic">🧮</span><span class="grow"><b>Minhas apostas</b><small>Nenhuma aposta registrada. Suas apostas e resultados aparecem aqui.</small></span></div>
@@ -838,8 +840,8 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-jornal">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">報</span>Jornal do RPG</h2>
-  <p class="sub">As notícias da Vila da Folha: missões, exames, torneios, novos graduados e os bastidores da Temporada 1 Sakura. 🗞️ Jornalista e entrevistador em campo · pagamento por jornal publicado.</p>
-  <div class="notice"><b>🌸 Manchete da temporada</b><p>Temporada 1 Sakura estreia em fevereiro de 2027 (dia a anunciar). Os quatro clãs de abertura disputam as primeiras missões e exames.</p></div>
+  <p class="sub">Missões, exames, torneios e novos graduados. 🗞️ Pagamento por jornal publicado.</p>
+  <div class="notice"><b>🌸 Manchete</b><p>Os quatro clãs de abertura disputam as primeiras missões e exames da Temporada 1.</p></div>
   <div class="rows">
    <div class="row"><span class="ic">🗞️</span><span class="grow"><b>Edição 1</b><small>Em breve…</small></span></div>
    <div class="row"><span class="ic">🗞️</span><span class="grow"><b>Edição 2</b><small>Em breve…</small></span></div>
@@ -850,10 +852,10 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-sala-trofeus">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">杯</span>Sala de Troféus</h2>
-  <p class="sub">Troféu não se compra com Ryos: <b>só se conquista batalhando</b>. Suas medalhas evoluem para troféus, e troféus abrem a Loja do Vale.</p>
+  <p class="sub">Troféu <b>só se conquista batalhando</b> — e abre a Loja do Vale.</p>
   <div class="rows">
    <div class="row"><span class="ic">🏅</span><span class="grow"><b>Medalhas</b><small>Vitórias em luta rendem medalhas na tabela.</small></span></div>
-   <div class="row"><span class="ic">🏆</span><span class="grow"><b>Troféus</b><small>Seu saldo está no topo. Gaste na Loja do Vale.</small></span></div>
+   <div class="row"><span class="ic">🏆</span><span class="grow"><b>Troféus</b><small>Saldo no Início · gaste na Loja do Vale</small></span></div>
    <div class="row"><span class="ic">👑</span><span class="grow"><b>Títulos</b><small>Campeão de torneio, Lenda da temporada, Hall da Fama.</small></span></div>
   </div>
   <h3 class="sec">O que os troféus compram</h3>
@@ -865,10 +867,10 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-arena">
   <button class="backbtn" data-go="missoes">← Voltar</button>
   <h2 class="title"><span class="seal">闘</span>Arena de Torneios</h2>
-  <p class="sub">A chave do torneio da Vila: vença, avance e grave seu nome no Hall da Fama. Prêmios em cards de loja e respeito — o campeão leva a glória da temporada.</p>
+  <p class="sub">Vença, avance e grave seu nome no Hall da Fama.</p>
   <h3 class="sec">🏟️ Chaveamento</h3>
   <div class="bracket" id="bracket"></div>
-  <p style="color:var(--mut);font-size:14px">As vagas da chave abrem com as inscrições do torneio. Lutas seguem as regras da Biblioteca Shinobi: 200 HP · 400 Chakra · 1 card por rodada, sem hit-kill nas rodadas 1 e 2.</p>
+  <p style="color:var(--mut);font-size:14px">As vagas da chave abrem com as inscrições do torneio.</p>
   <button class="btn ghost" data-go="biblioteca">📖 Regras de luta</button>
  </section>
 
@@ -876,7 +878,7 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-academia">
   <button class="backbtn" data-go="missoes">← Voltar</button>
   <h2 class="title"><span class="seal">学</span>Academia Ninja</h2>
-  <p class="sub">Todo ninja começa Acadêmico. Estude as lições, treine com o instrutor e passe na avaliação para virar Gennin 🈂️. Não precisa conhecer Naruto: a Academia ensina do zero.</p>
+  <p class="sub">Do zero até Gennin 🈂️, sem precisar conhecer Naruto.</p>
   <div id="lessons"></div>
  </section>
 
@@ -884,7 +886,7 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-clas">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">族</span>Clãs da Vila</h2>
-  <p class="sub">Quatro clãs abrem o jogo, todos em Konohagakure. <b>20 vagas por clã</b>, sem segunda opção.</p>
+  <p class="sub">Todos em Konohagakure · <b>20 vagas por clã</b>.</p>
   <div id="clanList"></div>
   <h3 class="sec">Em breve</h3>
   <div class="futuregrid" id="futureClans"></div>
@@ -894,7 +896,7 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-ranking">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">位</span>Ranking</h2>
-  <p class="sub">Saldos do beta, direto do servidor. Toque em um ninja para ver a ficha pública.</p>
+  <p class="sub">Direto do servidor · toque num ninja para ver a ficha.</p>
   <div class="seg" id="rankSeg">
    <button data-cur="ryos" class="on">💵 Ryos</button>
    <button data-cur="kessho">💎 Kessho</button>
@@ -904,10 +906,10 @@ header#top .avatar{animation:none!important}
   <p id="rankStatus">Carregando ranking ao vivo…</p>
   <div class="rows" id="rankList"><div class="empty skeleton">Carregando ranking…</div></div>
   <h3 class="sec">🌸 Quadro da Temporada 1</h3>
-  <div class="notice"><b>Divisões e Pétalas — em definição</b><p>Bronze → Prata → Ouro → Platina → Diamante → Mestre → Lenda. Pontos resetam a cada temporada; a patente fica. A moeda/divisões da temporada ainda estão sendo fechadas pelo mestre — nada aqui é promessa fechada. O 1º lugar leva a espada lendária da edição: a primeira é a <b>Samehada</b>.</p></div>
+  <div class="notice"><p>Divisões e Pétalas ainda <b>em definição</b> pelo mestre. O 1º lugar leva a <b>Samehada</b>.</p></div>
   <div class="rows">
-   <div class="row"><span class="medal">🏆</span><span class="grow"><b>Hall da Fama</b><small>Campeão da Temporada 1 — em fevereiro de 2027, um nome entra aqui.</small></span></div>
-   <div class="row"><span class="medal">⚔️</span><span class="grow"><b>Os Sete Espadachins</b><small>Uma espada lendária por temporada. A primeira: Samehada.</small></span></div>
+   <div class="row"><span class="medal">🏆</span><span class="grow"><b>Hall da Fama</b><small>O campeão da Temporada 1 entra aqui.</small></span></div>
+   <div class="row"><span class="medal">⚔️</span><span class="grow"><b>Os Sete Espadachins</b><small>Uma espada lendária por temporada.</small></span></div>
    <div class="row"><span class="medal">🍃</span><span class="grow"><b>Vagas do pré-registro</b><small id="rankVagas">20 vagas por clã, 80 no total.</small></span></div>
   </div>
   <h3 class="sec">🥷 Recrutamento</h3>
@@ -918,7 +920,7 @@ header#top .avatar{animation:none!important}
  <section class="screen" id="scr-biblioteca">
   <button class="backbtn" data-go="inicio">← Voltar</button>
   <h2 class="title"><span class="seal">書</span>Biblioteca Shinobi</h2>
-  <p class="sub">49 pergaminhos com as regras oficiais do RPG.</p>
+  <p class="sub">As regras oficiais do RPG.</p>
   <input class="search" id="bibSearch" placeholder="🔎 Buscar nas regras… ex.: poupança, selamento, exame">
   <div id="bibList"></div>
  </section>
@@ -1163,10 +1165,10 @@ function renderIdentity(){
   document.documentElement.style.setProperty("--accent2",c.color2)}
  const meta=[state.cla?(c?c.sym+" ":"")+"Clã "+state.cla:null,
   state.patente||null,state.elemento||(c?c.el:null),"Vila da Folha"].filter(Boolean).join(" · ");
- $("topNick").textContent=state.nick||"Ninja";$("topMeta").textContent=meta;
- $("stageNick").textContent="Sua jornada";$("stageMeta").textContent=[state.patente,state.cla?"Clã "+state.cla:null].filter(Boolean).join(" · ")||"Vila da Folha";
+ $("topNick").textContent=state.nick||"Ninja";$("topMeta").textContent="";
+ $("stageNick").textContent=state.nick||"Ninja";$("stageMeta").textContent=[state.patente,state.cla?"Clã "+state.cla:null].filter(Boolean).join(" · ")||"Vila da Folha";
  $("profileNick").textContent=state.nick||"Ninja";$("profileMeta").textContent=meta;
- $("hello").textContent="Bem-vindo de volta, ninja";
+ $("hello").textContent="Sua jornada";
  if(state.progresso!=null){$("progFill").style.width=state.progresso+"%";
   $("progPct").textContent=Math.round(state.progresso)+"%";
   $("progLabel").textContent=state.proxima?"Progresso para "+state.proxima:"Progresso de patente"}
@@ -1181,7 +1183,7 @@ function renderBalances(){const s=state.saldos;
  $("balKessho").textContent=s.kessho==null?"—":fmt(s.kessho);
  $("balTrofeus").textContent=s.trofeus==null?"—":fmt(s.trofeus);
  $("bankRyos").textContent=s.ryos==null?"—":fmt(s.ryos);
- const p=s.poupanca||0;$("poupVal").textContent=fmt(p);$("statPoup").textContent=fmt(p);
+ const p=s.poupanca||0;$("poupVal").textContent=fmt(p);
  const goal=5000,frac=Math.min(1,p/goal);
  $("poupRing").style.strokeDashoffset=String(276*(1-frac));
  let v=p,bars="";
@@ -1404,7 +1406,7 @@ async function loadRanking(){
    sTap();renderRankRows()})}
  try{const d=await api("ranking.listar",{moeda:rankCur,limite:100});
   rankLista=d.jogadores||[];renderRankRows();
-  const st=$("rankStatus");if(st)st.textContent="🟢 Ranking ao vivo pelos saldos atuais (beta), atualizado às "+
+  const st=$("rankStatus");if(st)st.textContent="🟢 Atualizado às "+
    new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+
    ". Toque num nick para ver a ficha pública.";
  }catch(e){box.innerHTML='<div class="empty">Não consegui carregar o ranking agora. '+esc(e.message)+"</div>";
@@ -1604,7 +1606,7 @@ async function syncPublicBalances(nick){
   state.patente=perfil.patente||state.patente;applySaldo(saldos);renderIdentity()}}
 function enterApp(){
  $("login").style.display="none";$("app").style.display="block";
- $("tabbar").hidden=false;$("ambFab").hidden=false;$("radioFab").hidden=false;
+ $("tabbar").hidden=false;$("ambFab").hidden=false;$("radioFab").hidden=false;$("beta").hidden=true;document.body.classList.remove("hasbeta");
  renderIdentity();renderBalances();renderCollection();renderExtrato();
  loadAvisos();loadVagas();loadCatalog();
  const start=(location.hash||"").replace("#","");
@@ -1675,10 +1677,10 @@ function charFig(key){
  return '<button type="button" class="char-fig" data-talk="'+key+'" aria-label="Ouvir '+esc(c.n)+'"><img data-asset="'+key+'" loading="lazy" alt="'+esc(c.n)+'"><small>'+esc(c.n)+'</small></button>'}
 function charSide(key,right){
  const c=CHARS[key];if(!c)return "";
- return '<button type="button" class="char-side'+(right?" right":"")+'" data-talk="'+key+'" aria-label="Ouvir '+esc(c.n)+'"><img data-asset="'+key+'" loading="lazy" alt="'+esc(c.n)+'"><span><b>'+esc(c.n)+'</b><small>Curiosidade, dica e caminho ninja — toque para ouvir.</small></span></button>'}
+ return '<button type="button" class="char-side'+(right?" right":"")+'" data-talk="'+key+'" aria-label="Ouvir '+esc(c.n)+'"><img data-asset="'+key+'" loading="lazy" alt="'+esc(c.n)+'"><span><b>'+esc(c.n)+'</b></span></button>'}
 function charChip(key,funcao){
  const c=CHARS[key];if(!c)return "";
- let hint="";try{if(localStorage.getItem("sl2CharHint")!=="1")hint='<span class="tap">👆 toque</span>'}catch(e){}
+ let hint="";
  return '<button type="button" class="char-chip" data-talk="'+key+'" aria-label="Ouvir '+esc(c.n)+'"><img data-asset="'+key+'" loading="lazy" alt="'+esc(c.n)+'"><span><b>'+esc(c.n)+'</b><small>'+esc(funcao)+'</small></span>'+hint+'</button>'}
 function charBlock(area){
  let hint="toque nos personagens";
@@ -1710,7 +1712,7 @@ function injectChars(){
    const stage=sec.querySelector(".stage");if(stage)stage.after(wrap);else sec.prepend(wrap);
   }else{
    const chip=document.createElement("div");
-   chip.innerHTML=charChip(area.pair[0],area.title+" — dica do personagem");
+   chip.innerHTML=charChip(area.pair[0],"");
    const title=sec.querySelector("h2.title,.idcard");
    if(title)title.after(chip);else sec.prepend(chip);
   }
@@ -1734,6 +1736,8 @@ function injectChars(){
    const second=document.createElement("div");second.innerHTML=charSide(area.pair[1],true);
    insertAfterFraction(sec,second,.68)}
  });
+ const tc=$("temporadaChars");
+ if(tc&&!tc.children.length){tc.innerHTML=charSide("kushina",false)+charSide("obito",true)}
  Object.keys(SUB_CHARS).forEach(id=>{
   const sec=$(id);if(!sec||sec.dataset.chars)return;sec.dataset.chars="1";
   const area=SUB_CHARS[id];
@@ -1761,7 +1765,7 @@ function renderShopChars(){
  sec.querySelectorAll(".shop-chars").forEach(e=>e.remove());
  const area=SHOP_CHARS[state.shopCur]||SHOP_CHARS.ryos;
  const top=document.createElement("div");top.className="shop-chars";
- top.innerHTML=charChip(area.pair[0],area.title+" — preço por item, item único");
+ top.innerHTML=charChip(area.pair[0],"");
  const seg=sec.querySelector("#shopSeg");if(seg)seg.before(top);else sec.prepend(top);
  /* personagens intercalados na lista, não enterrados no fim */
  const list=$("shopList");
